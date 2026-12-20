@@ -21,6 +21,7 @@ enum class SettingAction {
   KOReaderSync,
   OPDSBrowser,
   Network,
+  FileTransfer,
   Bluetooth,
   ClearCache,
   RefreshLibrary,
@@ -56,6 +57,7 @@ struct SettingInfo {
   ValueRange valueRange = {};
 
   const char* key = nullptr;             // JSON API key (nullptr for ACTION types)
+  const char* customLabel = nullptr;     // Optional direct label (avoids editing 30 upstream i18n YAMLs)
   StrId category = StrId::STR_NONE_OPT;  // Category for web UI grouping
   bool obfuscated = false;               // Save/load via base64 obfuscation (passwords)
   bool inTextSettings = false;           // Surfaced in the Text Settings screen; hidden from the flat Reader list
@@ -84,6 +86,11 @@ struct SettingInfo {
 
   SettingInfo& withWebHidden() {
     webHidden = true;
+    return *this;
+  }
+
+  SettingInfo& withLabel(const char* label) {
+    customLabel = label;
     return *this;
   }
 

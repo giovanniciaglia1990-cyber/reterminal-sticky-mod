@@ -257,8 +257,8 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
     QUICK_RESUME_SLEEP_SCREEN_COUNT
   };
 
-  // Sleep screen settings
-  uint8_t sleepScreen = DARK;
+  // Sleep screen settings (default CUSTOM per Modulo Core: spegnimento manuale = immagine globale)
+  uint8_t sleepScreen = CUSTOM;
   // Night mode: inverted output polarity, applied to every activity per
   // render by ActivityManager. The sleep screen opts out itself.
   uint8_t screenInverted = 0;
@@ -333,8 +333,14 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   uint8_t fontPointSize = DEFAULT_FONT_POINT_SIZE;
   uint8_t lineSpacing = LINE_SPACING_120;
   uint8_t paragraphAlignment = JUSTIFIED;
-  // Auto-sleep timeout setting (default 10 minutes). Legacy sleepTimeout enum values are migration-only.
-  uint8_t sleepTimeoutMinutes = 10;
+  // Auto-sleep timeout setting (default 5 minutes per core-system.md). Legacy sleepTimeout enum values are migration-only.
+  uint8_t sleepTimeoutMinutes = 5;
+  // Wake Guard anti-tasca (default 3s silenzioso per core-system.md; configurabile 1..5s).
+  uint8_t wakeGuardSeconds = 3;
+  // Auto-Sync Wi-Fi allo spegnimento da lettura (timeout breve 4-5s, default ON).
+  uint8_t autoSyncOnSleep = 1;
+  // Ribaltamento 180° tramite accelerometro IMU LSM6DS3TR-C (default ON).
+  uint8_t imuAutoRotate = 1;
   // E-ink refresh frequency (default 15 pages)
   uint8_t refreshFrequency = REFRESH_15;
   uint8_t hyphenationEnabled = 0;

@@ -4,30 +4,82 @@
 #include <Epub.h>
 #include <FsHelpers.h>
 #include <GfxRenderer.h>
+#include <HalClock.h>
 #include <HalDisplay.h>
+#include <HalPowerManager.h>
 #include <HalStorage.h>
 #include <I18n.h>
 #include <LibraryBuilder.h>
 #include <LibraryIndexFile.h>
 #include <Memory.h>
 #include <Utf8.h>
+#include <WiFi.h>
 #include <Xtc.h>
 
 #include <algorithm>
+#include <cstdio>
 #include <cstring>
+#include <ctime>
 #include <vector>
 
 #include "../../apps_local/Shelf.h"  // fork-local seam
+#include "../../apps_local/ui/ToyboxFonts.h"
 #include "CrossPointSettings.h"
 #include "CrossPointState.h"
 #include "HapticFeedback.h"
-#include "HomeMenuFit.h"    // fork-local seam
-#include "HomeShelfRows.h"  // fork-local
+#include "HomeMenuFit.h"     // fork-local seam
+#include "HomeShelfRows.h"   // fork-local
 #include "MappedInputManager.h"
 #include "OpdsServerStore.h"
 #include "RecentBooksStore.h"
+#include "StickyHomeLayout.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
+#include "util/BookProgress.h"
+#include "util/CoreStatus.h"
+
+namespace {
+
+bool readStickyLocalTime(struct tm& out) {
+  if (halClock.localTime(out)) return true;
+  const time_t now = std::time(nullptr);
+  if (now <= 0) return false;
+#if defined(_WIN32)
+  return localtime_s(&out, &now) == 0;
+#else
+  return localtime_r(&now, &out) != nullptr;
+#endif
+}
+
+void drawChevronRight(const GfxRenderer& renderer, const int cx, const int cy, const int size, const bool black) {
+  const int half = size / 2;
+  renderer.drawLine(cx - half / 2, cy - half, cx + half / 2, cy, 2, black);
+  renderer.drawLine(cx + half / 2, cy, cx - half / 2, cy + half, 2, black);
+}
+
+void drawCheckmark(const GfxRenderer& renderer, const int x, const int y, const int size, const bool black) {
+  renderer.drawLine(x, y + size / 2, x + size / 3, y + size - 1, 2, black);
+  renderer.drawLine(x + size / 3, y + size - 1, x + size, y + 1, 2, black);
+}
+
+void drawBatteryGlyph(const GfxRenderer& renderer, const int x, const int y, const int w, const int h,
+                      const uint16_t pct) {
+  renderer.drawRect(x, y, w, h, 2, true);
+  renderer.fillRect(x + w, y + h / 4, 3, h / 2, true);
+  const int innerW = w - 6;
+  const int innerH = h - 6;
+  if (innerW > 0 && innerH > 0) {
+    const int clamped = pct > 100 ? 100 : static_cast<int>(pct);
+    const int fillW = (innerW * clamped) / 100;
+    if (fillW > 0) renderer.fillRect(x + 3, y + 3, fillW, innerH, true);
+  }
+}
+
+constexpr int kStickyCoverThumbH = 120;
+constexpr int kStickyCoverThumbW = 84;
+constexpr int kStickySlotCount = 5;  // 0..3 menu buttons, 4 bottom resume card
+
+}  // namespace
 
 // --- fork-local seam ---------------------------------------------------
 // How many rows indexToMenuItem() walks. Never the recent books, in any theme,
@@ -258,6 +310,36 @@ void HomeActivity::onEnter() {
   hasPlugins = SETTINGS.pluginsEnabled != 0;
 
   const auto& metrics = UITheme::getInstance().getMetrics();
+  if (sticky_home::isEnabled()) {
+    toybox::ensureFonts(renderer);
+    loadRecentBooks(1);
+    hasContinueReading = !recentBooks.empty();
+    recentBookProgress = hasContinueReading ? loadBookProgress(recentBooks[0].path) : -1;
+    struct tm now {};
+    if (readStickyLocalTime(now)) {
+      lastRenderedMinute = now.tm_min;
+      lastRenderedHour = now.tm_hour;
+      lastRenderedMday = now.tm_mday;
+    } else {
+      lastRenderedMinute = -1;
+    }
+    lastClockCheckMs = millis();
+
+    selectorIndex = 0;
+    if (initialMenuItem == HomeMenuItem::LIBRARY) {
+      selectorIndex = static_cast<int>(sticky_home::MenuSlot::EReader);
+    } else if (initialMenuItem == HomeMenuItem::SETTINGS_MENU) {
+      selectorIndex = static_cast<int>(sticky_home::MenuSlot::Settings);
+    }
+    if (shelf::takeHomeReturn()) {
+      const int shelfRow = shelf::lastFolderOnHome();
+      if (shelfRow == 0) selectorIndex = static_cast<int>(sticky_home::MenuSlot::Games);
+      if (shelfRow == 1) selectorIndex = static_cast<int>(sticky_home::MenuSlot::Apps);
+    }
+    shelf::autostartFromEnv(renderer, mappedInput);
+    requestUpdate();
+    return;
+  }
   if (UITheme::getInstance().hasCoverGridHome()) {
     // Screen-lifetime interaction tables and component properties exceed the stack budget.
     coverGridUi = makeUniqueNoThrow<CoverGridHomeUi>(renderer);
@@ -345,7 +427,247 @@ void HomeActivity::freeCoverBuffer() {
   coverBufferStored = false;
 }
 
+void HomeActivity::activateStickySlot(const int slot) {
+  switch (slot) {
+    case 0:
+      onLibraryOpen();
+      break;
+    case 1:
+      shelf::openFolder(1, renderer, mappedInput);  // Applicazioni
+      break;
+    case 2:
+      shelf::openFolder(0, renderer, mappedInput);  // Giochi
+      break;
+    case 3:
+      onSettingsOpen();
+      break;
+    case 4:
+      if (!recentBooks.empty()) {
+        onRecentBookSelected(recentBooks[0].path);
+      } else {
+        onLibraryOpen();
+      }
+      break;
+    default:
+      break;
+  }
+}
+
+void HomeActivity::handleStickyHomeLoop() {
+  // Poll minute change once per second; update only via FAST_REFRESH (no flash).
+  const unsigned long nowMs = millis();
+  if (nowMs - lastClockCheckMs >= 1000) {
+    lastClockCheckMs = nowMs;
+    struct tm now {};
+    if (readStickyLocalTime(now) &&
+        (now.tm_min != lastRenderedMinute || now.tm_hour != lastRenderedHour || now.tm_mday != lastRenderedMday)) {
+      lastRenderedMinute = now.tm_min;
+      lastRenderedHour = now.tm_hour;
+      lastRenderedMday = now.tm_mday;
+      requestUpdate();
+    }
+  }
+
+  buttonNavigator.onNext([this] {
+    selectorIndex = ButtonNavigator::nextIndex(selectorIndex, kStickySlotCount);
+    requestUpdate();
+  });
+  buttonNavigator.onPrevious([this] {
+    selectorIndex = ButtonNavigator::previousIndex(selectorIndex, kStickySlotCount);
+    requestUpdate();
+  });
+
+  if (mappedInput.wasReleased(MappedInputManager::Button::Back) && hasContinueReading && !recentBooks.empty()) {
+    onRecentBookSelected(recentBooks[0].path);
+    return;
+  }
+
+  if (mappedInput.wasReleased(MappedInputManager::Button::Confirm)) {
+    activateStickySlot(selectorIndex);
+    return;
+  }
+
+  int tx = 0;
+  int ty = 0;
+  if (mappedInput.wasScreenTapped(tx, ty)) {
+    const auto bands = sticky_home::computeBands(renderer.getScreenWidth(), renderer.getScreenHeight());
+    const int btn = sticky_home::buttonAt(bands, tx, ty);
+    if (btn >= 0) {
+      selectorIndex = btn;
+      haptic_feedback::touchAction();
+      activateStickySlot(btn);
+      return;
+    }
+    if (sticky_home::inResumeCard(bands, ty)) {
+      selectorIndex = 4;
+      haptic_feedback::touchAction();
+      activateStickySlot(4);
+      return;
+    }
+  }
+}
+
+void HomeActivity::renderStickyHome() {
+  const int pageW = renderer.getScreenWidth();
+  const int pageH = renderer.getScreenHeight();
+  const auto b = sticky_home::computeBands(pageW, pageH);
+
+  renderer.clearScreen();
+
+  // --- ZONA SOPRA (20%): pura area informativa (nessun tasto cliccabile) ---
+  struct tm now {};
+  const bool hasTime = readStickyLocalTime(now);
+  char clockBuf[16] = "--:--";
+  if (hasTime) {
+    snprintf(clockBuf, sizeof(clockBuf), "%02d:%02d", now.tm_hour, now.tm_min);
+  }
+  // Orologio grande in alto a sinistra
+  toybox::drawCapsCentered(renderer, toybox::kLargeFontId, sticky_home::kMargin, 12, 82, clockBuf, true);
+
+  // Batteria + stato rete 3-stati in alto a destra
+  const uint16_t battPct = powerManager.getBatteryPercentage();
+  char battBuf[16];
+  snprintf(battBuf, sizeof(battBuf), "%u%%", static_cast<unsigned>(battPct));
+  const int battIconW = 28;
+  const int battIconH = 14;
+  const int battRightX = pageW - sticky_home::kMargin - 3;  // room for nub
+  drawBatteryGlyph(renderer, battRightX - battIconW, 28, battIconW, battIconH, battPct);
+  const int battTextW = renderer.getTextWidth(NOTOSANS_14_FONT_ID, battBuf, EpdFontFamily::BOLD);
+  renderer.drawText(NOTOSANS_14_FONT_ID, battRightX - battIconW - 8 - battTextW, 24, battBuf, true,
+                    EpdFontFamily::BOLD);
+
+  const bool syncing = core_status::isSyncing();
+  const bool wifiConnected = WiFi.status() == WL_CONNECTED;
+  const char* netLabel = syncing ? "Sync..." : (wifiConnected ? "Wi-Fi" : "Offline");
+  const int netTextW = renderer.getTextWidth(NOTOSANS_14_FONT_ID, netLabel, EpdFontFamily::REGULAR);
+  const int netCheckPad = (!syncing && wifiConnected) ? 18 : 0;
+  const int netX = pageW - sticky_home::kMargin - netTextW - netCheckPad;
+  renderer.drawText(NOTOSANS_14_FONT_ID, netX, 60, netLabel, true, EpdFontFamily::REGULAR);
+  if (!syncing && wifiConnected) {
+    drawCheckmark(renderer, netX + netTextW + 4, 63, 12, true);
+  }
+
+  // Riga inferiore dell'header: separatore sottile + Data italiana + badge Wxx
+  const int dateBandTop = b.topH - 50;
+  renderer.drawLine(sticky_home::kMargin, dateBandTop, pageW - sticky_home::kMargin, dateBandTop, true);
+  char dateBuf[32] = "Data non imp.";
+  char weekBuf[8] = "W--";
+  if (hasTime) {
+    sticky_home::formatItalianDate(now, dateBuf, sizeof(dateBuf));
+    sticky_home::formatIsoWeek(now, weekBuf, sizeof(weekBuf));
+  }
+  renderer.drawText(NOTOSANS_14_FONT_ID, sticky_home::kMargin, dateBandTop + 14, dateBuf, true, EpdFontFamily::BOLD);
+
+  const int weekTextW = renderer.getTextWidth(NOTOSANS_12_FONT_ID, weekBuf, EpdFontFamily::BOLD);
+  const int badgeW = weekTextW + 18;
+  const int badgeH = 28;
+  const int badgeX = pageW - sticky_home::kMargin - badgeW;
+  const int badgeY = dateBandTop + 10;
+  renderer.drawRoundedRect(badgeX, badgeY, badgeW, badgeH, 2, 4, true);
+  renderer.drawText(NOTOSANS_12_FONT_ID, badgeX + 9, badgeY + 5, weekBuf, true, EpdFontFamily::BOLD);
+
+  // Separatore inferiore zona sopra (2px)
+  renderer.drawLine(0, b.topH, pageW - 1, b.topH, 2, true);
+
+  // --- ZONA CENTRALE (60%): 4 pulsanti grandi verticali ---
+  for (int i = 0; i < sticky_home::kButtonCount; ++i) {
+    const int top = sticky_home::buttonTopY(b, i);
+    const bool selected = (selectorIndex == i);
+    if (selected) {
+      renderer.fillRoundedRect(b.buttonX, top, b.buttonW, b.buttonH, 6, Color::Black);
+    } else {
+      renderer.drawRoundedRect(b.buttonX, top, b.buttonW, b.buttonH, 2, 6, true);
+    }
+    const char* label = sticky_home::menuLabel(static_cast<sticky_home::MenuSlot>(i));
+    const int textH = renderer.getLineHeight(NOTOSANS_18_FONT_ID);
+    const int textY = top + (b.buttonH - textH) / 2;
+    renderer.drawText(NOTOSANS_18_FONT_ID, b.buttonX + 24, textY, label, !selected, EpdFontFamily::BOLD);
+    drawChevronRight(renderer, b.buttonX + b.buttonW - 28, top + b.buttonH / 2, 16, !selected);
+  }
+
+  // --- FASCIA SOTTO (20%): Card "Riprendi Lettura" ---
+  renderer.drawLine(0, b.bottomY, pageW - 1, b.bottomY, 2, true);
+  const bool cardSelected = (selectorIndex == 4);
+  if (cardSelected) {
+    renderer.drawRect(4, b.bottomY + 4, pageW - 8, b.bottomH - 8, 2, true);
+  }
+
+  if (!recentBooks.empty()) {
+    const RecentBook& book = recentBooks[0];
+    const int coverX = sticky_home::kMargin;
+    const int coverY = b.bottomY + (b.bottomH - kStickyCoverThumbH) / 2;
+
+    bool drewCover = false;
+    if (!book.coverBmpPath.empty()) {
+      const std::string thumbPath = UITheme::getCoverThumbPath(book.coverBmpPath, kStickyCoverThumbH);
+      HalFile coverFile;
+      if (Storage.openFileForRead("HOME", thumbPath, coverFile)) {
+        Bitmap bmp(coverFile);
+        if (bmp.parseHeaders() == BmpReaderError::Ok) {
+          drewCover = renderer.drawBitmap(bmp, coverX, coverY, kStickyCoverThumbW, kStickyCoverThumbH);
+        }
+      }
+    }
+    if (!drewCover) {
+      renderer.fillRectDither(coverX, coverY, kStickyCoverThumbW, kStickyCoverThumbH, Color::LightGray);
+      const int tagW = renderer.getTextWidth(NOTOSANS_12_FONT_ID, "EPUB", EpdFontFamily::BOLD);
+      renderer.drawText(NOTOSANS_12_FONT_ID, coverX + (kStickyCoverThumbW - tagW) / 2,
+                        coverY + kStickyCoverThumbH / 2 - 10, "EPUB", true, EpdFontFamily::BOLD);
+    }
+    renderer.drawRect(coverX, coverY, kStickyCoverThumbW, kStickyCoverThumbH, 2, true);
+
+    const int infoX = coverX + kStickyCoverThumbW + 18;
+    const int infoW = pageW - sticky_home::kMargin - infoX;
+
+    renderer.drawText(NOTOSANS_12_FONT_ID, infoX, b.bottomY + 22, "RIPRENDI LETTURA", true, EpdFontFamily::BOLD);
+    if (recentBookProgress >= 0) {
+      char pctBuf[16];
+      snprintf(pctBuf, sizeof(pctBuf), "%d%%", recentBookProgress);
+      const int pctW = renderer.getTextWidth(NOTOSANS_12_FONT_ID, pctBuf, EpdFontFamily::BOLD);
+      renderer.drawText(NOTOSANS_12_FONT_ID, infoX + infoW - pctW, b.bottomY + 22, pctBuf, true, EpdFontFamily::BOLD);
+    }
+
+    const std::string truncTitle =
+        renderer.truncatedText(NOTOSANS_16_FONT_ID, book.title.c_str(), infoW, EpdFontFamily::BOLD);
+    renderer.drawText(NOTOSANS_16_FONT_ID, infoX, b.bottomY + 52, truncTitle.c_str(), true, EpdFontFamily::BOLD);
+
+    const int barY = b.bottomY + 92;
+    const int barH = 10;
+    renderer.drawRect(infoX, barY, infoW, barH, 1, true);
+    if (recentBookProgress > 0) {
+      const int fillW = ((infoW - 2) * std::min(100, recentBookProgress)) / 100;
+      if (fillW > 0) renderer.fillRect(infoX + 1, barY + 1, fillW, barH - 2, true);
+    }
+
+    const int syncState = core_status::bookSyncState();
+    if (syncState == 1) {
+      drawCheckmark(renderer, infoX, b.bottomY + 118, 12, true);
+      renderer.drawText(NOTOSANS_12_FONT_ID, infoX + 18, b.bottomY + 114, "Sync", true, EpdFontFamily::REGULAR);
+    } else if (syncState == 2) {
+      renderer.fillRect(infoX + 2, b.bottomY + 121, 6, 6, true);
+      renderer.drawText(NOTOSANS_12_FONT_ID, infoX + 14, b.bottomY + 114, "In attesa", true, EpdFontFamily::REGULAR);
+    }
+  } else {
+    const char* emptyTitle = "Nessun libro aperto";
+    const char* emptySub = "Tocca per aprire la Libreria";
+    const int titleH = renderer.getLineHeight(NOTOSANS_16_FONT_ID);
+    const int subH = renderer.getLineHeight(NOTOSANS_12_FONT_ID);
+    const int totalH = titleH + 8 + subH;
+    const int startY = b.bottomY + (b.bottomH - totalH) / 2;
+    renderer.drawCenteredText(NOTOSANS_16_FONT_ID, startY, emptyTitle, true, EpdFontFamily::BOLD);
+    renderer.drawCenteredText(NOTOSANS_12_FONT_ID, startY + titleH + 8, emptySub, true, EpdFontFamily::REGULAR);
+  }
+
+  renderer.displayBuffer(cleanInitialRefresh && !firstRenderDone ? HalDisplay::HALF_REFRESH
+                                                                 : HalDisplay::FAST_REFRESH);
+  firstRenderDone = true;
+}
+
 void HomeActivity::loop() {
+  if (sticky_home::isEnabled()) {
+    handleStickyHomeLoop();
+    return;
+  }
   const int menuCount = getMenuItemCount();
   const auto& metrics = UITheme::getInstance().getMetrics();
 
@@ -525,6 +847,10 @@ void HomeActivity::loop() {
 }
 
 void HomeActivity::render(RenderLock&&) {
+  if (sticky_home::isEnabled()) {
+    renderStickyHome();
+    return;
+  }
   const auto& metrics = UITheme::getInstance().getMetrics();
   const auto pageWidth = renderer.getScreenWidth();
   const auto pageHeight = renderer.getScreenHeight();

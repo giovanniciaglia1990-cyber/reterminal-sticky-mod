@@ -133,6 +133,12 @@ void forEachBaseSetting(SettingVisitor visit, void* context) {
                          StrId::STR_CAT_READER));
   emit(SettingInfo::Toggle(StrId::STR_SAVE_VOCABULARY_LOOKUPS, &CrossPointSettings::vocabularyHistoryEnabled,
                            "vocabularyHistoryEnabled", StrId::STR_CAT_READER));
+  emit(SettingInfo::Toggle(StrId::STR_SYNC_PROGRESS, &CrossPointSettings::autoSyncOnSleep, "autoSyncOnSleep",
+                           StrId::STR_CAT_READER)
+           .withLabel("Auto-Sync allo spegnimento"));
+  emit(SettingInfo::Toggle(StrId::STR_ORIENTATION, &CrossPointSettings::imuAutoRotate, "imuAutoRotate",
+                           StrId::STR_CAT_READER)
+           .withLabel("Ribaltamento 180° IMU"));
   // --- Controls ---
 #if FREEINK_CAP_HAPTIC
   emit(SettingInfo::Enum(StrId::STR_VIBRATION, &CrossPointSettings::vibration,
@@ -193,6 +199,9 @@ void forEachBaseSetting(SettingVisitor visit, void* context) {
                          StrId::STR_CAT_CONTROLS));
   emit(SettingInfo::Toggle(StrId::STR_PWR_BTN_FOOTNOTE_BACK, &CrossPointSettings::pwrBtnFootnoteBack,
                            "pwrBtnFootnoteBack", StrId::STR_CAT_CONTROLS));
+  emit(SettingInfo::Value(StrId::STR_POWER_BUTTON, &CrossPointSettings::wakeGuardSeconds, {1, 5, 1},
+                          "wakeGuardSeconds", StrId::STR_CAT_CONTROLS)
+           .withLabel("Wake Guard (s)"));
   if (!BoardConfig::hasTouch())
     emit(SettingInfo::Toggle(StrId::STR_BACK_SHORT_TO_FILE_BROWSER, &CrossPointSettings::backShortToFileBrowser,
                              "backShortToFileBrowser", StrId::STR_CAT_CONTROLS));

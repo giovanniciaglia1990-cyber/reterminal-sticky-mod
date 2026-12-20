@@ -13,11 +13,14 @@
 
 #include "CrossPointSettings.h"
 #include "MappedInputManager.h"
+#include "activities/ActivityManager.h"
 #include "components/UITheme.h"
 #include "components/UIThemeTokens.h"
 #include "components/icons/customListIcons.h"
 #include "components/icons/listIcons.h"
 #include "components/icons/readerToolbarIcons.h"
+#include "fontIds.h"
+#include "util/CoreStatus.h"
 #include "util/SlideSwitch.h"
 
 namespace fui = freeink::ui;
@@ -229,12 +232,178 @@ void FrontlightPanelActivity::toggleLight() {
 
 void FrontlightPanelActivity::close() { finish(); }
 
+bool FrontlightPanelActivity::usesStickyControlCenter() const {
+  return !Frontlight.present() && mappedInput.hasTouch();
+}
+
+namespace {
+constexpr int kCcPad = 16;
+constexpr int kCcHeaderH = 48;
+constexpr int kCcBtnH = 60;
+constexpr int kCcGap = 12;
+constexpr int kCcPowerH = 54;
+constexpr int kCcGrabberBandH = 26;
+constexpr int kCcPanelH = kCcPad + kCcHeaderH + kCcGap + kCcBtnH + kCcGap + kCcBtnH + kCcGap + kCcPowerH + kCcGrabberBandH;
+
+struct CcRect {
+  int x;
+  int y;
+  int w;
+  int h;
+  bool contains(const int px, const int py) const { return px >= x && px < x + w && py >= y && py < y + h; }
+};
+
+struct CcLayout {
+  CcRect closeBtn;
+  CcRect nightBtn;
+  CcRect cleanBtn;
+  CcRect wifiBtn;
+  CcRect imuBtn;
+  CcRect powerBtn;
+};
+
+CcLayout computeCcLayout(const int pageW) {
+  CcLayout l{};
+  l.closeBtn = {pageW - kCcPad - 40, kCcPad + 2, 40, 36};
+  const int colW = (pageW - 2 * kCcPad - kCcGap) / 2;
+  const int row1Y = kCcPad + kCcHeaderH + kCcGap;
+  const int row2Y = row1Y + kCcBtnH + kCcGap;
+  const int powerY = row2Y + kCcBtnH + kCcGap;
+  l.nightBtn = {kCcPad, row1Y, colW, kCcBtnH};
+  l.cleanBtn = {kCcPad + colW + kCcGap, row1Y, colW, kCcBtnH};
+  l.wifiBtn = {kCcPad, row2Y, colW, kCcBtnH};
+  l.imuBtn = {kCcPad + colW + kCcGap, row2Y, colW, kCcBtnH};
+  l.powerBtn = {kCcPad, powerY, pageW - 2 * kCcPad, kCcPowerH};
+  return l;
+}
+
+void drawPowerGlyph(const GfxRenderer& renderer, const int cx, const int cy, const int r, const bool black) {
+  renderer.drawArc(r, cx, cy, -1, -1, 2, black);
+  renderer.drawArc(r, cx, cy, 1, -1, 2, black);
+  renderer.drawArc(r, cx, cy, -1, 1, 2, black);
+  renderer.drawArc(r, cx, cy, 1, 1, 2, black);
+  // Gap at top center for the vertical stem
+  renderer.fillRect(cx - 4, cy - r - 2, 9, 8, !black);
+  renderer.drawLine(cx, cy - r - 3, cx, cy, 2, black);
+}
+
+void drawCcButton(const GfxRenderer& renderer, const CcRect& r, const char* label, const bool filled) {
+  if (filled) {
+    renderer.fillRoundedRect(r.x, r.y, r.w, r.h, 6, Color::Black);
+  } else {
+    renderer.drawRoundedRect(r.x, r.y, r.w, r.h, 2, 6, true);
+  }
+  const int tw = renderer.getTextWidth(NOTOSANS_14_FONT_ID, label, EpdFontFamily::BOLD);
+  const int th = renderer.getLineHeight(NOTOSANS_14_FONT_ID);
+  renderer.drawText(NOTOSANS_14_FONT_ID, r.x + (r.w - tw) / 2, r.y + (r.h - th) / 2, label, !filled,
+                    EpdFontFamily::BOLD);
+}
+}  // namespace
+
+void FrontlightPanelActivity::renderStickyControlCenter() {
+  const int pageW = renderer.getScreenWidth();
+  panelBottom = kCcPanelH;
+  const CcLayout l = computeCcLayout(pageW);
+
+  // Sheet background over the top band
+  renderer.fillRect(0, 0, pageW, kCcPanelH, false);
+  renderer.fillRect(0, kCcPanelH - 3, pageW, 3, true);
+
+  // Header
+  renderer.drawText(NOTOSANS_14_FONT_ID, kCcPad, kCcPad + 8, "CENTRO DI CONTROLLO", true, EpdFontFamily::BOLD);
+  renderer.drawRect(l.closeBtn.x, l.closeBtn.y, l.closeBtn.w, l.closeBtn.h, 2, true);
+  const int xW = renderer.getTextWidth(NOTOSANS_14_FONT_ID, "X", EpdFontFamily::BOLD);
+  renderer.drawText(NOTOSANS_14_FONT_ID, l.closeBtn.x + (l.closeBtn.w - xW) / 2, l.closeBtn.y + 6, "X", true,
+                    EpdFontFamily::BOLD);
+  renderer.drawLine(kCcPad, kCcPad + kCcHeaderH, pageW - kCcPad, kCcPad + kCcHeaderH, 1, true);
+
+  // 2x2 quick action buttons
+  drawCcButton(renderer, l.nightBtn, SETTINGS.screenInverted ? "Notte: ON" : "Notte", SETTINGS.screenInverted != 0);
+  drawCcButton(renderer, l.cleanBtn, "Pulisci", false);
+  drawCcButton(renderer, l.wifiBtn, "Wi-Fi / Sync", false);
+  drawCcButton(renderer, l.imuBtn, SETTINGS.imuAutoRotate ? "IMU Auto" : "IMU Blocc.", SETTINGS.imuAutoRotate != 0);
+
+  // Full-width power off button
+  renderer.fillRoundedRect(l.powerBtn.x, l.powerBtn.y, l.powerBtn.w, l.powerBtn.h, 6, Color::Black);
+  const char* pwrLabel = "Spegni dispositivo";
+  const int pwrTextW = renderer.getTextWidth(NOTOSANS_14_FONT_ID, pwrLabel, EpdFontFamily::BOLD);
+  const int pwrTextH = renderer.getLineHeight(NOTOSANS_14_FONT_ID);
+  const int groupW = 24 + pwrTextW;
+  const int startX = l.powerBtn.x + (l.powerBtn.w - groupW) / 2;
+  drawPowerGlyph(renderer, startX + 8, l.powerBtn.y + l.powerBtn.h / 2 + 1, 8, false);
+  renderer.drawText(NOTOSANS_14_FONT_ID, startX + 24, l.powerBtn.y + (l.powerBtn.h - pwrTextH) / 2, pwrLabel, false,
+                    EpdFontFamily::BOLD);
+
+  // Bottom grabber pill
+  const int grabW = 56;
+  renderer.fillRoundedRect((pageW - grabW) / 2, kCcPanelH - 16, grabW, 5, 2, Color::Black);
+
+  renderer.displayBuffer(cleanRefreshPending ? HalDisplay::HALF_REFRESH : HalDisplay::FAST_REFRESH);
+  cleanRefreshPending = false;
+}
+
+void FrontlightPanelActivity::handleStickyControlCenterLoop() {
+  if (mappedInput.wasSwipe() == MappedInputManager::SwipeDir::Up ||
+      mappedInput.wasReleased(MappedInputManager::Button::Back)) {
+    close();
+    return;
+  }
+
+  int tx = 0;
+  int ty = 0;
+  if (!mappedInput.wasScreenTapped(tx, ty)) return;
+  if (panelBottom <= 0) return;  // Ignore release from gesture that opened the panel
+
+  if (ty >= panelBottom) {
+    close();
+    return;
+  }
+
+  const CcLayout l = computeCcLayout(renderer.getScreenWidth());
+  if (l.closeBtn.contains(tx, ty)) {
+    close();
+    return;
+  }
+  if (l.nightBtn.contains(tx, ty)) {
+    SETTINGS.screenInverted = SETTINGS.screenInverted ? 0 : 1;
+    SETTINGS.saveToFile();
+    cleanRefreshPending = true;
+    requestUpdate();
+    return;
+  }
+  if (l.cleanBtn.contains(tx, ty)) {
+    renderer.promoteNextRefresh(HalDisplay::FULL_REFRESH);
+    close();
+    return;
+  }
+  if (l.wifiBtn.contains(tx, ty)) {
+    close();
+    activityManager.goToFileTransfer();
+    return;
+  }
+  if (l.imuBtn.contains(tx, ty)) {
+    SETTINGS.imuAutoRotate = SETTINGS.imuAutoRotate ? 0 : 1;
+    SETTINGS.saveToFile();
+    requestUpdate();
+    return;
+  }
+  if (l.powerBtn.contains(tx, ty)) {
+    core_status::requestManualSleep();
+    close();
+    return;
+  }
+}
+
 bool FrontlightPanelActivity::handleHomeGesture() {
   close();
   return true;
 }
 
 void FrontlightPanelActivity::loop() {
+  if (usesStickyControlCenter()) {
+    handleStickyControlCenterLoop();
+    return;
+  }
   const auto touch = routeTouch(mappedInput, false, /*routeHeld=*/true);
   if (touch.routed) {
     if (app.invalidated()) requestUpdate();
@@ -436,6 +605,10 @@ void FrontlightPanelActivity::buildPanelScreen(UiScreen& screen) {
 }
 
 void FrontlightPanelActivity::render(RenderLock&&) {
+  if (usesStickyControlCenter()) {
+    renderStickyControlCenter();
+    return;
+  }
   panelBottom = computePanelBottom();
 
   // fui::sheet draws the card body, its bottom rule, and the grabber during

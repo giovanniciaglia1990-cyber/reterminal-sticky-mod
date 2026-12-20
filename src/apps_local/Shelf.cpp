@@ -117,8 +117,8 @@ constexpr shelf::Item kApps[] = {
 // shouts its own header, which is our side of the line. A third folder is one row here and
 // nothing else: the Home hook counts this table rather than knowing its length.
 constexpr shelf::Folder kFolders[] = {
-    {"Games", UIIcon::Games, &icon_games_32, kGames, static_cast<int>(sizeof(kGames) / sizeof(shelf::Item)), true},
-    {"Apps", UIIcon::Apps, &icon_apps_32, kApps, static_cast<int>(sizeof(kApps) / sizeof(shelf::Item)), false},
+    {"Giochi", UIIcon::Games, &icon_games_32, kGames, static_cast<int>(sizeof(kGames) / sizeof(shelf::Item)), true},
+    {"Applicazioni", UIIcon::Apps, &icon_apps_32, kApps, static_cast<int>(sizeof(kApps) / sizeof(shelf::Item)), false},
 };
 
 constexpr int kFolderCount = static_cast<int>(sizeof(kFolders) / sizeof(kFolders[0]));
@@ -283,12 +283,31 @@ void ensureLoaded() {
 // worst case is every item in the registry, and that grows every time Mario
 // adds a game -- a buffer sized for today is a setting silently lost on the
 // day the twenty-first one lands.
+void seedDefaultHiddenIfMissing() {
+  // Personalizzazione Modulo Core (core-system.md): mostra di default solo
+  // i tool personali in Giochi (Sudoku, Wordle) e mantiene Applicazioni pulita.
+  // Tutti i giochi/app nativi di CrossPlay restano installati e riattivabili dal chooser.
+  for (int i = 0; i < static_cast<int>(sizeof(kGames) / sizeof(shelf::Item)); ++i) {
+    const char* title = kGames[i].title;
+    if (strcasecmp(title, "SUDOKU") == 0 || strcasecmp(title, "WORDLE") == 0) continue;
+    hiddenItems.set(title, true);
+  }
+  for (int i = 0; i < static_cast<int>(sizeof(kApps) / sizeof(shelf::Item)); ++i) {
+    hiddenItems.set(kApps[i].title, true);
+  }
+}
+
 void ensureHiddenLoaded() {
   if (hiddenLoaded) return;
   hiddenLoaded = true;
 #if defined(ARDUINO_ARCH_ESP32) || defined(SIMULATOR)
-  if (!Storage.exists(kHiddenPath)) return;
+  if (!Storage.exists(kHiddenPath)) {
+    seedDefaultHiddenIfMissing();
+    return;
+  }
   shelf::parseHidden(Storage.readFile(kHiddenPath).c_str(), hiddenItems);
+#else
+  seedDefaultHiddenIfMissing();
 #endif
 }
 

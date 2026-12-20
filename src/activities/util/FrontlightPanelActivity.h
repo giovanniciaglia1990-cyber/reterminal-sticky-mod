@@ -63,6 +63,9 @@ class FrontlightPanelActivity final : public Activity, private UiAppHost {
   // anything actually changed. onExit() runs it on every way out.
   void persistLightSettings();
   void close();
+  bool usesStickyControlCenter() const;
+  void renderStickyControlCenter();
+  void handleStickyControlCenterLoop();
 
   // One-shot: a tile that rewrote the whole frame (night mode) re-drives it
   // with the ghost-cleanup waveform on the next render. The "refresh" tile does

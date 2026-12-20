@@ -51,6 +51,7 @@
 #include "apps_local/Shelf.h"
 #include "apps_local/live/LiveEngine.h"
 #include "apps_local/powerprobe/PowerProbe.h"
+#include "util/CoreStatus.h"
 
 // How long the device sleeps before waking itself, in microseconds. 0 means
 // only the power button ends a sleep, which is how every build has behaved
@@ -621,15 +622,43 @@ void enterDeepSleep(bool fromTimeout = false, bool unattended = false) {
                       (fromTimeout && SETTINGS.quickResumeSleepScreen ==
                                           CrossPointSettings::QUICK_RESUME_SLEEP_SCREEN::QUICK_RESUME_AFTER_TIMEOUT));
   if (!unattended) {
-    APP_STATE.lastSleepFromReader = activityManager.isReaderActivity();
+    const char* activeName = activityManager.currentActivityName();
+    const bool fromReader = activityManager.isReaderActivity();
+    APP_STATE.lastSleepFromReader = fromReader;
+    if (fromReader) {
+      APP_STATE.lastSleepContext = 1;
+      APP_STATE.lastSleepGameTitle.clear();
+    } else if (activeName != nullptr && strcmp(activeName, "Sudoku") == 0) {
+      APP_STATE.lastSleepContext = 2;
+      APP_STATE.lastSleepGameTitle = "SUDOKU";
+    } else if (activeName != nullptr && strcmp(activeName, "Wordle") == 0) {
+      APP_STATE.lastSleepContext = 2;
+      APP_STATE.lastSleepGameTitle = "WORDLE";
+    } else if (activeName != nullptr &&
+               (strcmp(activeName, "SpellingBee") == 0 || strcmp(activeName, "Spelling Bee") == 0)) {
+      APP_STATE.lastSleepContext = 2;
+      APP_STATE.lastSleepGameTitle = "SPELLING BEE";
+    } else {
+      APP_STATE.lastSleepContext = 0;
+      APP_STATE.lastSleepGameTitle.clear();
+    }
     // Every sleep mode leaves a complete retained frame on the e-ink panel. Keep
     // it visible until the first useful reader or home paint replaces it.
     APP_STATE.showBootScreen = false;
     APP_STATE.saveToFile();
 
+    // Auto-Sync Wi-Fi rapido allo spegnimento manuale da lettura (core-system.md):
+    // timeout max 4.5s, interruzione silenziosa se offline o senza credenziali.
+    if (!fromTimeout && fromReader && SETTINGS.autoSyncOnSleep && KOREADER_STORE.hasCredentials() &&
+        WiFi.getMode() != WIFI_MODE_NULL && WiFi.status() == WL_CONNECTED) {
+      core_status::ScopedSync syncGuard;
+      trustedtime::startSync();
+      pluginevents::drain(&renderer);
+    }
+
     // Before goToSleep() replaces the activity: after it, the thing on screen is
     // the sleep screen and the shelf can no longer tell what the user was doing.
-    shelf::rememberForWake(activityManager.currentActivityName());
+    shelf::rememberForWake(activeName);
   }
 
   activityManager.goToSleep(fromTimeout);
@@ -988,6 +1017,26 @@ void setup() {
       LOG_DBG("MAIN", "Dev bridge build: skipping power button verification");
       break;
 #else
+#if defined(FREEINK_DEVICE_STICKY) && FREEINK_DEVICE_STICKY
+      // Modulo Core (core-system.md): Wake Guard anti-tasca silenzioso.
+      // Richiede pressione continua di POWER (GPIO4) per wakeGuardSeconds (default 3s),
+      // senza suoni buzzer e prima di inizializzare o aggiornare il pannello E-Ink.
+      {
+        const uint8_t guardSec =
+            (SETTINGS.wakeGuardSeconds >= 1 && SETTINGS.wakeGuardSeconds <= 5) ? SETTINGS.wakeGuardSeconds : 3;
+        const unsigned long guardMs = static_cast<unsigned long>(guardSec) * 1000UL;
+        while (millis() < guardMs) {
+          if (!gpio.isPowerButtonPhysicallyPressed()) {
+            LOG_DBG("MAIN", "Sticky Wake Guard: rilasciato prima di %lu ms, ritorno in deep sleep", guardMs);
+            powerprobe::beforeSleep();
+            Storage.prepareForDeepSleep();
+            startDeepSleepArmed(resleepTimerMicros());
+          }
+          delay(10);
+        }
+        break;
+      }
+#endif
       // With Short Power Button Press = Sleep, a single click wakes on any
       // device; otherwise the button must still be held (ghost-wake debounce).
       // Picco: plugging in USB pulses the wake line; power on, as stock does.
@@ -1451,6 +1500,12 @@ void loop() {
   if (mappedInputManager.wasPowerReleaseConsumed()) {
     mappedInputManager.resetPowerButtonInput();
     if (!mappedInputManager.powerSleepRequested()) return;
+  }
+
+  if (core_status::takeManualSleepRequest()) {
+    LOG_DBG("MAIN", "Manual sleep requested from Control Center");
+    enterDeepSleep(false);
+    return;
   }
 
   if (mappedInputManager.powerSleepClick()) {

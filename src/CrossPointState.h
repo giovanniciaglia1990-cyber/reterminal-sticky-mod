@@ -20,6 +20,9 @@ class CrossPointState : public PersistableStore<CrossPointState> {
   uint32_t sleepOverlayLcgState = 0;
   uint8_t readerActivityLoadCount = 0;
   bool lastSleepFromReader = false;
+  // Contesto dell'ultimo sleep per core-system.md: 0 = Home/altro, 1 = Reader, 2 = Gioco.
+  uint8_t lastSleepContext = 0;
+  std::string lastSleepGameTitle;
   bool showBootScreen = true;
 
   static const char* getFilePath() { return "/.crosspoint/state.json"; }

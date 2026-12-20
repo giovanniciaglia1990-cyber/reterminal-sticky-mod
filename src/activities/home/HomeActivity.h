@@ -40,6 +40,11 @@ class HomeActivity final : public Activity {
     return hasOpdsServers ? HomeMenuItem::OPDS_BROWSER : HomeMenuItem::NONE;
   }
   bool hasContinueReading = false;
+  int recentBookProgress = -1;     // Cached once in onEnter() via loadBookProgress()
+  int lastRenderedMinute = -1;     // For minute-change partial refresh on Home clock
+  int lastRenderedHour = -1;
+  int lastRenderedMday = -1;
+  unsigned long lastClockCheckMs = 0;
   bool coverRendered = false;      // Track if cover has been rendered once
   bool coverBufferStored = false;  // Track if cover buffer is stored
   uint8_t* coverBuffer = nullptr;  // HomeActivity's own buffer for cover image
@@ -108,6 +113,9 @@ class HomeActivity final : public Activity {
   void fillCoverGridFromLibrary();
   void resolveGridCoverPaths();
   void loadGridCover(RecentBook& book, int height, bool& showingLoading, Rect& popupRect);
+  void renderStickyHome();
+  void handleStickyHomeLoop();
+  void activateStickySlot(int slot);
 
  public:
   explicit HomeActivity(GfxRenderer& renderer, MappedInputManager& mappedInput,

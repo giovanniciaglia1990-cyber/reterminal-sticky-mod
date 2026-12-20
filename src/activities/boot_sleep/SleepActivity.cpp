@@ -696,6 +696,39 @@ void releaseSdFontCachesForDecode(const GfxRenderer& renderer) {
 void SleepActivity::onEnter() {
   Activity::onEnter();
 
+  // Modulo Core (core-system.md):
+  // - Spegnimento manuale (!fromTimeout) => sempre Immagine Personalizzata globale da MicroSD.
+  // - Standby automatico (fromTimeout)   => per-tool: Home = "STANDBY", Reader = Copertina, Gioco = "IN PAUSA".
+  if (fromTimeout) {
+    display.setInverted(false);
+    if (APP_STATE.lastSleepContext == 1) {
+      // Standby da E-Reader: copertina del libro corrente (4 grigi, Fit/Crop).
+      renderer.clearScreen();
+      renderer.displayBuffer(kSleepClean);
+      return renderCoverSleepScreen();
+    }
+    if (APP_STATE.lastSleepContext == 2) {
+      // Standby da Gioco: bloccaschermo anti-spoiler "IN PAUSA" (nasconde griglia/lettere).
+      renderer.clearScreen();
+      renderer.displayBuffer(kSleepClean);
+      return renderGamePausedSleepScreen();
+    }
+    // Standby da Home / altro: schermata minimale pulita "STANDBY".
+    renderer.clearScreen();
+    renderer.displayBuffer(kSleepClean);
+    return renderStandbySleepScreen();
+  }
+
+  // Spegnimento manuale: mostra sempre l'Immagine Personalizzata globale (con fallback pulito).
+  display.setInverted(false);
+  GUI.drawPopup(renderer, tr(STR_ENTERING_SLEEP));
+  measurePanelVoltage();
+  renderer.clearScreen();
+  renderer.displayBuffer(kSleepClean);
+  return renderCustomSleepScreen();
+
+  // (Codice upstream sottostante disabilitato per evitare warning unreachable-code)
+#if 0
   const bool renderQuickResume =
       SETTINGS.sleepScreen == CrossPointSettings::SLEEP_SCREEN_MODE::QUICK_RESUME ||
       (fromTimeout &&
@@ -780,6 +813,7 @@ void SleepActivity::onEnter() {
     default:
       return renderDefaultSleepScreen();
   }
+#endif
 }
 
 bool SleepActivity::renderCustomSleepBmp(const std::string& path) const {
@@ -1153,5 +1187,39 @@ void SleepActivity::renderLastScreenSleepScreen() const {
 
 void SleepActivity::renderBlankSleepScreen() const {
   renderer.clearScreen();
+  renderer.displayBuffer(kSleepClean);
+}
+
+void SleepActivity::renderStandbySleepScreen() const {
+  const int pageHeight = renderer.getScreenHeight();
+  renderer.clearScreen();
+  const int titleH = renderer.getLineHeight(NOTOSANS_18_FONT_ID);
+  renderer.drawCenteredText(NOTOSANS_18_FONT_ID, (pageHeight - titleH) / 2, "STANDBY", true, EpdFontFamily::BOLD);
+  renderer.displayBuffer(kSleepClean);
+}
+
+void SleepActivity::renderGamePausedSleepScreen() const {
+  const int pageWidth = renderer.getScreenWidth();
+  const int pageHeight = renderer.getScreenHeight();
+  const char* gameTitle =
+      APP_STATE.lastSleepGameTitle.empty() ? "GIOCO" : APP_STATE.lastSleepGameTitle.c_str();
+
+  renderer.clearScreen();
+  const int centerY = pageHeight / 2;
+
+  renderer.drawCenteredText(NOTOSANS_14_FONT_ID, centerY - 82, gameTitle, true, EpdFontFamily::BOLD);
+
+  const char* badgeText = "IN PAUSA";
+  const int badgeTextW = renderer.getTextWidth(NOTOSANS_18_FONT_ID, badgeText, EpdFontFamily::BOLD);
+  const int badgeTextH = renderer.getLineHeight(NOTOSANS_18_FONT_ID);
+  const int boxW = badgeTextW + 48;
+  const int boxH = badgeTextH + 28;
+  const int boxX = (pageWidth - boxW) / 2;
+  const int boxY = centerY - boxH / 2;
+  renderer.drawRect(boxX, boxY, boxW, boxH, 3, true);
+  renderer.drawText(NOTOSANS_18_FONT_ID, boxX + 24, boxY + 14, badgeText, true, EpdFontFamily::BOLD);
+
+  renderer.drawCenteredText(NOTOSANS_12_FONT_ID, boxY + boxH + 24, "Griglia nascosta - Timer fermo", true,
+                            EpdFontFamily::REGULAR);
   renderer.displayBuffer(kSleepClean);
 }

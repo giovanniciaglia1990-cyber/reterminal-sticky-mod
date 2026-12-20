@@ -141,7 +141,10 @@ def load_entries():
         if not src.exists():
             continue
         cmd = e.get("command")
-        args = shlex.split(cmd) if cmd else list(e["arguments"])
+        if cmd:
+            args = [a.strip('"') for a in shlex.split(cmd, posix=(os.name != "nt"))]
+        else:
+            args = list(e["arguments"])
         out.append((src, args))
     if not out:
         sys.exit("compile_commands.json has no usable entries")
@@ -162,7 +165,8 @@ def load_entries():
 
 def translate(args, obj_path, is_c):
     """Rewrite one g++/gcc command line for em++/emcc."""
-    out = ["emcc" if is_c else "em++"]
+    tool_name = "emcc" if is_c else "em++"
+    out = [shutil.which(tool_name) or tool_name]
     out.append(f"-I{STUBS}")
     skip_next = False
     for i, a in enumerate(args[1:], start=1):
@@ -185,7 +189,7 @@ def translate(args, obj_path, is_c):
             continue
         if a.startswith("-D_THREAD_SAFE"):
             continue
-        if out[0] == "emcc" and a.startswith("-std=gnu++"):
+        if is_c and a.startswith("-std=gnu++"):
             continue
         out.append(a)
     out += [
@@ -237,7 +241,7 @@ def deps_unchanged(dep, obj_mtime):
 def compile_one(job):
     src, args = job
     rel = src.relative_to(REPO) if src.is_relative_to(REPO) else pathlib.Path(src.name)
-    obj = OBJ / (str(rel).replace("/", "_") + ".o")
+    obj = OBJ / (rel.as_posix().replace("/", "_") + ".o")
     obj.parent.mkdir(parents=True, exist_ok=True)
     dep = obj.with_suffix(obj.suffix + ".d")
     cmd = translate(args, obj, src.suffix == ".c") + ["-MMD", "-MF", str(dep), str(src)]
@@ -349,7 +353,7 @@ def main():
         "_crossplay_link_deliver",
     ]
     link = [
-        "em++",
+        shutil.which("em++") or "em++",
         *[str(o) for o in objs],
         "-o",
         str(OUT / "crossplay.js"),
@@ -384,7 +388,7 @@ def main():
         # -Oz over -O2: this is a download before it is a hot loop, and an e-ink
         # frame takes 1ms either way.
         "-Oz",
-        f"--preload-file={SDROOT}@/fs_",
+        f"--preload-file={SDROOT.as_posix()}@/fs_",
     ]
     print("linking ...")
     p = subprocess.run(link, capture_output=True, text=True)
