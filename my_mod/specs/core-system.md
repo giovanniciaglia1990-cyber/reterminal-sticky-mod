@@ -80,7 +80,24 @@ Regola fondamentale per distinguere a colpo d'occhio lo stato del dispositivo e 
 
 ---
 
-## 6. Mappa dei File Reali in CrossPlay (`reterminal-sticky-mod`)
+## 6. Menu Impostazioni (Base CrossPlay + Ritocchi Chirurgici)
+
+Si mantiene il **menu Impostazioni nativo di CrossPlay** (`SettingsActivity.cpp` / `SettingsSection.h`), già suddiviso in 6 sezioni pulite (`Generali`, `Schermo`, `Lettore`, `Controlli`, `Libreria`, `Rete`) e già filtrato per l'hardware dello Sticky (nessun frontlight, nessun tasto frontale).
+
+### Voci da Rimuovere / Semplificare
+- **Rimuovere `Controlla aggiornamenti (OTA)`** (`SettingAction::CheckForUpdates`): evita di scaricare per errore il firmware CrossPlay upstream sovrascrivendo le mod personali. Restano invece attivi **`Aggiornamento da SD`** e **`Developer Mode`**.
+- **Semplificare le opzioni Sleep/Quick Resume** in `Schermo`: lasciare solo **Timeout standby** (default `5 min`) e **Scelta immagine di spegnimento**, poiché la logica *Manuale = Immagine globale* vs *Timeout = per-tool* è gestita a livello Core.
+- *(Opzionale)* Nascondere in `Rete` eventuali voci inutilizzate (`Bluetooth Page Turner`, `OPDS Servers`, `Plugin SD`).
+
+### Voci da Aggiungere
+- **In `Rete` → `Trasferimento Wi-Fi`**: scorciatoia comoda (rimossa dalla Home 20/60/20) per inviare EPUB, dizionari e immagini custom via browser.
+- **In `Controlli` → `Wake Guard`**: configurazione della durata di pressione anti-tasca (default `3s silenzioso`, modificabile es. `2s` / `3s` senza ricompilare).
+- **In `Lettore` → `Auto-Sync allo spegnimento`** (`ON`, timeout `4–5 s`) e **`Ribaltamento 180° IMU`** (`ON`).
+- *(Fase 2)* **In `Rete` / `Generali` → `Gemini AI`**: stato e svuotamento coda `/gemini_queue.jsonl`.
+
+---
+
+## 7. Mappa dei File Reali in CrossPlay (`reterminal-sticky-mod`)
 
 | Requisito Core | File Reali nel Repository | Modifica Richiesta |
 | :--- | :--- | :--- |
@@ -89,10 +106,11 @@ Regola fondamentale per distinguere a colpo d'occhio lo stato del dispositivo e 
 | **Sotto-menu `Giochi` e `Applicazioni`** | `src/apps_local/Shelf.cpp`, `ShelfScreen.cpp`, `ShelfHidden.cpp` | Esporre solo i tool personali (nascondendo di default i giochi/app upstream non usati) con stile coerente 1-bit. |
 | **Centro di Controllo 5 azioni** | Componenti Control Center in `src/components/` / `src/activities/` | Rimuovere controlli frontlight; esporre i 5 toggle (`Notte`, `Pulisci`, `Wi-Fi / Sync`, `IMU Auto/Blocc.`, `Spegni`). |
 | **Standby per-tool (5 min) vs Spegnimento Custom** | `src/activities/boot_sleep/SleepActivity.cpp`, `src/CrossPointSettings.h` | Default auto-sleep = `5 min`. Distinguere `SleepTrigger::MANUAL` (sempre Immagine Custom globale) da `SleepTrigger::TIMEOUT` con renderer delegato per contesto (`Home → STANDBY`, `Reader → Cover`, `Game → Schermata PAUSA senza griglia`). |
+| **Menu Impostazioni (ritocchi)** | `src/activities/settings/SettingsActivity.cpp`, `SettingsSection.h` | Rimuovere `CheckForUpdates` (OTA upstream); semplificare voci Sleep in `Display`; aggiungere `Trasferimento Wi-Fi` in `Network`, `Wake Guard` in `Controls`, `Auto-Sync on Sleep` + `IMU 180°` in `Reader`. |
 
 ---
 
-## 7. Criteri di Verifica
+## 8. Criteri di Verifica
 
 1. **Simulatore CrossPlay:** verificare layout 20/60/20 su `480×800`, stato *"Nessun libro aperto"*, navigazione `UP/DOWN` + touch, apertura tendina Centro di Controllo e tutte le 4 schermate di riposo (`STANDBY`, `Copertina`, `IN PAUSA`, `Immagine Custom`).
 2. **Hardware Reale (`pio run -e sticky`):**
