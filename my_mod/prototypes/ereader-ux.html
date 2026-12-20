@@ -1,0 +1,1068 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>reTerminal Sticky — Prototipo UX E-Reader v2 (800×480)</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    .eink-screen {
+      background-color: #ecebe3;
+      color: #141412;
+      box-shadow: inset 0 0 12px rgba(0, 0, 0, 0.08);
+      user-select: none;
+      -webkit-user-select: none;
+      transition: filter 80ms linear;
+    }
+    .eink-screen.night-mode {
+      background-color: #141412;
+      color: #e6e5dc;
+    }
+    .eink-screen.full-refresh-flash {
+      filter: invert(1) contrast(1.4);
+    }
+    .eink-screen.partial-refresh {
+      filter: contrast(0.93);
+    }
+    .eink-serif { font-family: Georgia, "Times New Roman", serif; }
+    .eink-sans { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    .eink-grain {
+      background-image: radial-gradient(rgba(0,0,0,0.025) 1px, transparent 0);
+      background-size: 2px 2px;
+    }
+    .canvas-stage {
+      width: 800px;
+      height: 480px;
+      transform-origin: top left;
+    }
+    .hw-btn:active { transform: translateY(1px); }
+    .word-span {
+      cursor: pointer;
+      border-radius: 2px;
+      padding: 0 1px;
+    }
+    .word-selected {
+      background-color: #141412;
+      color: #ecebe3;
+    }
+    .night-mode .word-selected {
+      background-color: #e6e5dc;
+      color: #141412;
+    }
+    .word-highlighted {
+      background-color: rgba(20, 20, 18, 0.18);
+      border-bottom: 2px solid currentColor;
+    }
+    .night-mode .word-highlighted {
+      background-color: rgba(230, 229, 220, 0.22);
+    }
+    .sel-pin {
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      border-radius: 9999px;
+      background-color: currentColor;
+      vertical-align: middle;
+      margin: 0 2px;
+    }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-3 sm:p-5">
+  <div class="max-w-5xl mx-auto space-y-4">
+
+    <!-- Header & Simulator Controls -->
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[var(--border)]">
+      <div>
+        <h1 class="text-lg font-bold tracking-tight">reTerminal Sticky — Prototipo UX E-Reader v2 (800×480)</h1>
+        <p class="text-xs text-[var(--muted-foreground)] mt-0.5">
+          <strong>Tieni premuto (o doppio click)</strong> su una parola per i 2 pin + barra azioni • Prova <strong>Ribalta 180°</strong> e i <strong>2 tipi di Sleep</strong>
+        </p>
+      </div>
+      <div class="flex flex-wrap items-center gap-1.5 text-xs">
+        <button id="toggleScaleBtn" class="px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)] font-medium cursor-pointer">
+          Scala: Tasca
+        </button>
+        <button id="simImuFlipBtn" class="px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)] font-medium cursor-pointer">
+          ↻ Ribalta 180° (IMU)
+        </button>
+        <button id="simIdleTimeoutBtn" class="px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)] font-medium cursor-pointer">
+          ⏱ Standby Inattività
+        </button>
+        <button id="toggleWifiEnvBtn" class="px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)] font-medium cursor-pointer">
+          Wi-Fi: A casa
+        </button>
+        <button id="toggleZonesBtn" class="px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)] font-medium cursor-pointer">
+          Zone touch
+        </button>
+      </div>
+    </div>
+
+    <!-- Main Device Stage -->
+    <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 sm:p-6 flex flex-col items-center">
+
+      <div id="deviceWrapper" class="flex flex-col items-center">
+        <!-- Physical Buttons Row (flips position when device rotated 180°!) -->
+        <div id="buttonsRowTop" class="w-full flex items-center justify-between px-3 mb-1">
+          <button id="btnPowerOk"
+            class="hw-btn relative overflow-hidden px-3 py-1 rounded-t-md border border-b-0 border-neutral-600 bg-neutral-800 text-neutral-100 text-[11px] font-semibold cursor-pointer"
+            title="Click breve = Menu Lettore | Tieni premuto = Sleep Manuale (Immagine Custom) / Wake 3s">
+            <span id="powerHoldBar" class="absolute left-0 top-0 bottom-0 bg-emerald-500/45 w-0 pointer-events-none"></span>
+            <span class="relative z-10">POWER / OK</span>
+          </button>
+
+          <div class="flex items-center gap-1.5">
+            <button id="btnSideLeft" class="hw-btn px-2.5 py-1 rounded-t-md border border-b-0 border-neutral-600 bg-neutral-800 text-neutral-100 text-[11px] font-semibold cursor-pointer">
+              ◀ UP
+            </button>
+            <button id="btnSideRight" class="hw-btn px-2.5 py-1 rounded-t-md border border-b-0 border-neutral-600 bg-neutral-800 text-neutral-100 text-[11px] font-semibold cursor-pointer">
+              DOWN ▶
+            </button>
+          </div>
+        </div>
+
+        <!-- Compact Bezel -->
+        <div class="bg-neutral-900 rounded-xl p-2.5 shadow-xl border border-neutral-700">
+          <div id="screenViewport" class="relative overflow-hidden rounded-[4px] border border-neutral-700">
+
+            <!-- NATIVE 800×480 E-INK CANVAS -->
+            <div id="einkDisplay" class="eink-screen eink-grain canvas-stage relative flex flex-col">
+
+              <!-- READING VIEW -->
+              <div id="readingView" class="relative flex-1 flex flex-col justify-between px-[18px] pt-[12px] pb-[6px] overflow-hidden">
+
+                <!-- Interactive Word-by-Word Text Container -->
+                <div id="pageText" class="eink-serif flex-1 overflow-hidden text-justify relative z-20"></div>
+
+                <!-- ANDROID-STYLE SELECTION ACTION BAR (Replaces status bar while selecting) -->
+                <div id="selectionBar" class="hidden relative z-30 pt-[10px] pb-[6px] border-t-2 border-current flex flex-col gap-[10px] shrink-0 font-sans">
+                  <!-- Pin adjustment row (chunky touch targets for 3.97" screen) -->
+                  <div class="flex items-center justify-between text-[15px]">
+                    <div class="flex items-center gap-2">
+                      <span class="font-bold">Pin SX:</span>
+                      <button id="pinStartPrev" class="px-3.5 py-1.5 border-2 border-current rounded font-bold cursor-pointer">◀ -1</button>
+                      <button id="pinStartNext" class="px-3.5 py-1.5 border-2 border-current rounded font-bold cursor-pointer">+1 ▶</button>
+                      <span class="mx-2 opacity-40">|</span>
+                      <span class="font-bold">Pin DX:</span>
+                      <button id="pinEndPrev" class="px-3.5 py-1.5 border-2 border-current rounded font-bold cursor-pointer">◀ -1</button>
+                      <button id="pinEndNext" class="px-3.5 py-1.5 border-2 border-current rounded font-bold cursor-pointer">+1 ▶</button>
+                    </div>
+                    <button id="cancelSelectionBtn" class="px-3.5 py-1.5 border-2 border-current rounded font-bold cursor-pointer">✕ Chiudi</button>
+                  </div>
+                  <!-- 4 Action Buttons -->
+                  <div class="grid grid-cols-4 gap-2.5 text-[16px]">
+                    <button id="actHighlight" class="py-2.5 rounded border-2 border-current font-bold cursor-pointer">✎ Sottolinea</button>
+                    <button id="actDictIt" class="py-2.5 rounded border-2 border-current font-bold cursor-pointer">📖 Dizionario IT</button>
+                    <button id="actTranslateEnIt" class="py-2.5 rounded border-2 border-current font-bold cursor-pointer">⇄ Traduci EN→IT</button>
+                    <button id="actGemini" class="py-2.5 rounded border-2 border-current font-bold cursor-pointer">✦ Invia a Gemini</button>
+                  </div>
+                </div>
+
+                <!-- ULTRA-SLIM BOTTOM STATUS BAR (26px) -->
+                <div id="normalStatusBar" class="pt-[4px] flex flex-col gap-[3px] shrink-0">
+                  <div class="relative w-full h-[3px] bg-current/20 overflow-hidden">
+                    <div id="bookProgressFill" class="h-full bg-current" style="width: 34.2%;"></div>
+                    <div class="absolute inset-0 flex justify-between pointer-events-none px-[16%]">
+                      <span class="w-[2px] h-full bg-[#ecebe3] opacity-80"></span>
+                      <span class="w-[2px] h-full bg-[#ecebe3] opacity-80"></span>
+                      <span class="w-[2px] h-full bg-[#ecebe3] opacity-80"></span>
+                      <span class="w-[2px] h-full bg-[#ecebe3] opacity-80"></span>
+                    </div>
+                  </div>
+                  <div class="flex items-center justify-between text-[15px] leading-none font-mono tabular-nums pt-[1px]">
+                    <div class="flex items-center gap-3">
+                      <span id="bookPercentLabel" class="font-bold">34.2%</span>
+                      <span id="bookPagesLabel" class="opacity-75">164 / 480</span>
+                      <!-- Sync confirmation micro-indicator -->
+                      <span id="syncStatusIndicator" class="font-sans text-[13px] font-bold px-1.5 py-[1px] rounded border border-current/40" title="Stato sincronizzazione">✓ Sync</span>
+                    </div>
+                    <div class="flex items-center gap-3">
+                      <span id="imuBadge" class="text-[12px] font-sans opacity-70">DX</span>
+                      <span id="touchLockBadge" class="hidden font-sans font-bold text-[13px] px-1.5 py-[1px] rounded bg-current text-[#ecebe3]">
+                        🔒 BLOCCATO
+                      </span>
+                      <span class="flex items-center gap-1.5 font-bold">
+                        <span class="inline-flex items-center w-[22px] h-[11px] border-[1.5px] border-current rounded-[2px] p-[1.5px]">
+                          <span class="block h-full bg-current" style="width: 84%;"></span>
+                        </span>
+                        <span>84%</span>
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Top Edge Trigger for Control Center -->
+                <div id="topSwipeBar" class="absolute top-0 inset-x-0 h-[24px] z-30 cursor-pointer" title="Swipe/Click bordo superiore: Centro di Controllo"></div>
+
+                <!-- Touch Zones Visual Overlay (pointer-events-none so word long-press works, handled via click position!) -->
+                <div id="touchZonesLayer" class="hidden absolute inset-0 z-30 pointer-events-none flex">
+                  <div class="w-1/4 h-full bg-blue-500/15 flex items-center justify-center">
+                    <span class="px-3 py-1.5 rounded bg-black/80 text-white text-[15px] font-sans font-bold">◀ Indietro</span>
+                  </div>
+                  <div class="w-2/4 h-full bg-amber-500/15 flex items-center justify-center">
+                    <span class="px-4 py-2 rounded bg-black/85 text-white text-[15px] font-sans font-bold text-center">
+                      TAP CENTRALE: 🔒 Blocca Touch<br/><span class="text-[12px] font-normal">Tieni premuto parola: 2 Pin Selezione</span>
+                    </span>
+                  </div>
+                  <div class="w-1/4 h-full bg-emerald-500/15 flex items-center justify-center">
+                    <span class="px-3 py-1.5 rounded bg-black/80 text-white text-[15px] font-sans font-bold">Avanti ▶</span>
+                  </div>
+                </div>
+
+                <!-- Popup Card (Dictionary / Translation / Gemini confirmation) -->
+                <div id="lookupPopup" class="hidden absolute left-6 right-6 bottom-[118px] z-40 p-4 rounded border-2 border-current bg-[#ecebe3] text-[#141412] shadow-lg font-sans">
+                  <div class="flex items-center justify-between border-b border-current/30 pb-1.5 mb-2">
+                    <span id="lookupTitle" class="text-[15px] font-bold uppercase tracking-wide"></span>
+                    <button id="closeLookupBtn" class="px-2.5 py-0.5 text-[13px] font-bold border border-current rounded cursor-pointer">✕</button>
+                  </div>
+                  <div id="lookupBody" class="text-[15px] leading-snug"></div>
+                </div>
+
+                <!-- E-Ink Toast -->
+                <div id="einkToast" class="hidden absolute top-4 left-1/2 -translate-x-1/2 z-40 px-4 py-1.5 rounded border-2 border-current bg-[#ecebe3] text-[#141412] text-[16px] font-sans font-bold shadow"></div>
+              </div>
+
+              <!-- CONTROL CENTER OVERLAY -->
+              <div id="controlCenterOverlay" class="hidden absolute inset-x-0 top-0 z-50 p-5 border-b-2 border-current bg-[#ecebe3] text-[#141412] shadow-lg font-sans">
+                <div class="flex items-center justify-between mb-4">
+                  <span class="text-[16px] font-bold uppercase tracking-wider">Centro di Controllo</span>
+                  <button id="closeControlCenter" class="px-3 py-1 text-[15px] font-bold border-2 border-current rounded cursor-pointer">✕ Chiudi</button>
+                </div>
+                <div class="grid grid-cols-5 gap-2.5 text-center text-[14px]">
+                  <button id="ccNightMode" class="p-2.5 rounded border-2 border-current flex flex-col items-center gap-1 cursor-pointer">
+                    <span class="text-[20px]">☾</span><span class="font-bold">Notte</span>
+                  </button>
+                  <button id="ccFullRefresh" class="p-2.5 rounded border-2 border-current flex flex-col items-center gap-1 cursor-pointer">
+                    <span class="text-[20px]">↻</span><span class="font-bold">Refresh</span>
+                  </button>
+                  <button id="ccTouchLock" class="p-2.5 rounded border-2 border-current flex flex-col items-center gap-1 cursor-pointer">
+                    <span class="text-[20px]">🔒</span><span class="font-bold" id="ccTouchLockLabel">Blocca Touch</span>
+                  </button>
+                  <button id="ccRotLock" class="p-2.5 rounded border-2 border-current flex flex-col items-center gap-1 cursor-pointer">
+                    <span class="text-[20px]">⟳</span><span class="font-bold" id="ccRotLockLabel">IMU Auto</span>
+                  </button>
+                  <button id="ccSyncNow" class="p-2.5 rounded border-2 border-current flex flex-col items-center gap-1 cursor-pointer">
+                    <span class="text-[20px]">⇅</span><span class="font-bold">Sync Ora</span>
+                  </button>
+                </div>
+              </div>
+
+              <!-- READER MENU OVERLAY (Global Font + Manual Read Status) -->
+              <div id="readerMenuOverlay" class="hidden absolute inset-0 z-50 bg-[#ecebe3]/96 text-[#141412] p-5 flex flex-col justify-between font-sans">
+                <div class="flex items-center justify-between border-b-2 border-current pb-2.5">
+                  <div>
+                    <div class="text-[13px] uppercase tracking-wider opacity-70">Menu Lettore (Click breve POWER/OK)</div>
+                    <div id="menuBookTitle" class="text-[19px] font-bold"></div>
+                  </div>
+                  <button id="closeReaderMenu" class="px-3.5 py-1.5 text-[15px] font-bold border-2 border-current rounded cursor-pointer">✕ Chiudi</button>
+                </div>
+
+                <div class="grid grid-cols-2 gap-4 my-3 text-[15px]">
+                  <!-- Global Font Size -->
+                  <div class="p-3.5 rounded border-2 border-current space-y-2.5">
+                    <div class="flex items-center justify-between">
+                      <span class="font-bold">Dimensione Font (Globale)</span>
+                      <span class="text-[12px] px-2 py-0.5 border border-current rounded">Tutti i libri</span>
+                    </div>
+                    <div class="flex items-center gap-2">
+                      <button data-size="22" data-label="S" class="font-size-opt flex-1 py-1.5 border-2 border-current rounded font-bold cursor-pointer">S</button>
+                      <button data-size="26" data-label="M" class="font-size-opt flex-1 py-1.5 border-2 border-current rounded font-bold cursor-pointer">M</button>
+                      <button data-size="30" data-label="L" class="font-size-opt flex-1 py-1.5 border-2 border-current rounded font-bold cursor-pointer">L</button>
+                      <button data-size="34" data-label="XL" class="font-size-opt flex-1 py-1.5 border-2 border-current rounded font-bold cursor-pointer">XL</button>
+                    </div>
+                    <div class="flex items-center justify-between pt-1">
+                      <span class="opacity-80">Stile:</span>
+                      <div class="flex gap-2">
+                        <button id="fontSerifBtn" class="px-2.5 py-1 border border-current rounded font-serif font-bold cursor-pointer">Bookerly</button>
+                        <button id="fontSansBtn" class="px-2.5 py-1 border border-current rounded font-sans font-bold cursor-pointer">Atkinson</button>
+                      </div>
+                    </div>
+                  </div>
+
+                  <!-- Library List with Manual Status Toggle -->
+                  <div class="p-3.5 rounded border-2 border-current space-y-2">
+                    <div class="flex items-center justify-between">
+                      <span class="font-bold">Libreria & Stato Libro</span>
+                      <button id="toggleBookReadStatusBtn" class="text-[12px] px-2 py-0.5 border border-current rounded font-bold cursor-pointer">Segna Letto</button>
+                    </div>
+                    <div class="flex flex-col gap-1.5">
+                      <button id="switchBook0" class="text-left px-2.5 py-1.5 border-2 border-current rounded flex justify-between items-center cursor-pointer">
+                        <span class="font-bold truncate">Il nome della rosa (IT)</span>
+                        <span id="book0Meta" class="font-mono text-[12px]"></span>
+                      </button>
+                      <button id="switchBook1" class="text-left px-2.5 py-1.5 border-2 border-current rounded flex justify-between items-center cursor-pointer">
+                        <span class="font-bold truncate">Atomic Habits (EN)</span>
+                        <span id="book1Meta" class="font-mono text-[12px]"></span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="flex items-center justify-between pt-2.5 border-t-2 border-current/30 text-[15px]">
+                  <button id="menuSyncBtn" class="px-4 py-2 rounded border-2 border-current font-bold cursor-pointer">⇅ Sync Ora</button>
+                  <span id="geminiQueueCount" class="text-[13px] font-mono opacity-80">Coda Gemini: 0</span>
+                  <button id="menuSleepBtn" class="px-4 py-2 rounded border-2 border-current font-bold cursor-pointer">☾ Spegni (Img Custom)</button>
+                </div>
+              </div>
+
+              <!-- AUTO-SYNC TRANSITION -->
+              <div id="syncOverlay" class="hidden absolute inset-0 z-50 bg-[#ecebe3] text-[#141412] flex flex-col items-center justify-center p-8 text-center font-sans">
+                <div class="text-[20px] font-bold uppercase tracking-wide mb-2" id="syncOverlayTitle">Auto-Sync on Sleep...</div>
+                <div class="text-[16px] opacity-80 mb-4" id="syncOverlayDetail">Connessione Wi-Fi 2.4 GHz...</div>
+                <div class="w-72 h-3 border-2 border-current rounded-full overflow-hidden">
+                  <div id="syncProgressBar" class="h-full bg-current transition-all duration-200" style="width: 15%;"></div>
+                </div>
+              </div>
+
+              <!-- SLEEP SCREEN 1: MANUAL OFF -> CUSTOM IMAGE -->
+              <div id="sleepCustomOverlay" class="hidden absolute inset-0 z-50 bg-[#ecebe3] text-[#141412] flex flex-col items-center justify-center p-6 text-center">
+                <!-- Minimalist E-Ink Custom Artwork placeholder -->
+                <div class="w-full h-full border-4 border-current rounded-sm p-6 flex flex-col items-center justify-between">
+                  <div class="text-[13px] font-mono uppercase tracking-widest opacity-65">Immagine Personalizzata (Sleep Manuale)</div>
+                  <div class="flex flex-col items-center gap-3 my-auto">
+                    <svg width="120" height="72" viewBox="0 0 120 72" fill="none" stroke="currentColor" stroke-width="2.5">
+                      <path d="M10 60 L42 18 L66 46 L84 26 L110 60 Z" />
+                      <circle cx="92" cy="16" r="7" />
+                    </svg>
+                    <div class="eink-serif text-[22px] font-bold italic">«La tua immagine su MicroSD»</div>
+                  </div>
+                  <div class="text-[13px] font-sans opacity-75" id="customSleepSyncMsg">
+                    Spento (Deep Sleep) • Tieni premuto POWER/OK 3s per risvegliare
+                  </div>
+                </div>
+              </div>
+
+              <!-- SLEEP SCREEN 2: IDLE TIMEOUT -> BOOK COVER -->
+              <div id="sleepCoverOverlay" class="hidden absolute inset-0 z-50 bg-[#141412] text-[#ecebe3] flex items-center justify-center p-6">
+                <div class="flex items-center gap-8">
+                  <div class="w-[230px] h-[340px] rounded-sm border-2 border-[#ecebe3] bg-[#ecebe3] text-[#141412] p-5 flex flex-col justify-between shadow-lg shrink-0">
+                    <div class="text-[14px] uppercase tracking-widest border-b-2 border-current pb-1.5 font-sans font-bold" id="coverAuthor"></div>
+                    <div class="eink-serif text-[25px] font-bold leading-tight text-center my-auto" id="coverTitle"></div>
+                    <div class="border-t-2 border-current pt-2 flex items-center justify-between text-[14px] font-mono font-bold">
+                      <span id="coverProgress">34.2%</span>
+                      <span>STANDBY</span>
+                    </div>
+                  </div>
+                  <div class="text-left font-sans space-y-3 max-w-[340px]">
+                    <div class="inline-block px-2.5 py-1 text-[13px] font-bold uppercase tracking-wider border border-[#ecebe3]/60 rounded">
+                      Standby Inattività • Copertina
+                    </div>
+                    <p class="text-[15px] text-[#ecebe3]/90 leading-snug" id="coverSleepSyncMsg"></p>
+                    <p class="text-[14px] text-[#ecebe3]/70">
+                      Tieni premuto <strong>POWER / OK</strong> per 3s per riprendere subito la lettura.
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+            </div><!-- /800x480 canvas -->
+          </div>
+        </div>
+      </div>
+
+      <!-- Compact How-To Hints -->
+      <div class="w-full max-w-[740px] mt-3 grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+        <div class="p-2.5 rounded-lg bg-[var(--background)] border border-[var(--border)]">
+          <div class="font-semibold mb-0.5">👆 Selezione stile Android</div>
+          <p class="text-[var(--muted-foreground)] leading-snug"><strong>Tieni premuto</strong> (o doppio click) su una parola (prova anche sul libro in inglese!) per i 2 pin e i 4 tasti in basso.</p>
+        </div>
+        <div class="p-2.5 rounded-lg bg-[var(--background)] border border-[var(--border)]">
+          <div class="font-semibold mb-0.5">↻ Ribaltamento 180° (IMU)</div>
+          <p class="text-[var(--muted-foreground)] leading-snug">Clicca <strong>Ribalta 180°</strong> in alto: inverte mano DX/SX e i tasti UP/DOWN (bloccabile nel Centro di Controllo).</p>
+        </div>
+        <div class="p-2.5 rounded-lg bg-[var(--background)] border border-[var(--border)]">
+          <div class="font-semibold mb-0.5">🖼 2 Sleep diversi</div>
+          <p class="text-[var(--muted-foreground)] leading-snug"><strong>Tieni premuto POWER/OK</strong> = Immagine Custom. <strong>Standby Inattività</strong> = Copertina libro.</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Live Event Log -->
+    <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3 text-xs flex items-center justify-between gap-3">
+      <div class="flex items-center gap-2 min-w-0">
+        <span class="px-1.5 py-0.5 rounded bg-[var(--secondary)] font-mono text-[11px] shrink-0">LOG</span>
+        <span id="liveLogText" class="truncate text-[var(--muted-foreground)]">Pronto. Tieni premuto (o doppio click) su una parola per testare la barra Sottolinea / Dizionario / Traduci / Gemini.</span>
+      </div>
+      <span id="refreshCounter" class="font-mono text-[11px] text-[var(--muted-foreground)] shrink-0">Refresh: 0/10</span>
+    </div>
+
+  </div>
+
+  <script>
+    const books = [
+      {
+        id: 0,
+        lang: "IT",
+        title: "Il nome della rosa",
+        author: "Umberto Eco",
+        status: "In lettura", // In lettura | Letto | Da leggere
+        totalPages: 480,
+        currentPage: 164,
+        highlights: {}, // pageIdx -> Set of word indices
+        pages: [
+          "Era una bella mattina di fine novembre. Nella notte aveva nevicato un poco, ma il terreno era coperto di un velo fresco non più alto di tre dita. Al buio, subito dopo le laudi, avevamo ascoltato la messa in un villaggio a valle. Poi ci eravamo messi in viaggio verso le montagne, mentre il sole si levava. Mentre salivamo per il sentiero scosceso che si inerpicava attorno al monte, vidi l'abbazia. Non mi stupirono tanto le mura che la cingevano da ogni lato, simili ad altre che vidi in tutto il mondo cristiano, ma la mole di quello che poi appresi essere l'Edificio. Era questa una costruzione ottagonale che da lontano appariva come un tetragono, forma perfettissima che esprime la saldezza e l'imprendibilità della Città di Dio.",
+          "Il mio maestro osservava con attenzione le tracce sulla neve, poi si voltò verso di me con un sorriso impercettibile. «Vedi, Adso», disse, «i libri non sono fatti per essere creduti, ma per essere sottoposti a indagine. Di fronte a un libro non dobbiamo chiederci cosa dica, ma cosa vuole dire, un'idea che gli antichi commentatori dei testi sacri avevano chiarissima. L'unicorno di cui parlano i libri non è uguale all'unicorno che potresti incontrare nella foresta.» Continuammo a salire in silenzio mentre il vento freddo di novembre muoveva i rami spogli dei faggi lungo il crinale."
+        ]
+      },
+      {
+        id: 1,
+        lang: "EN",
+        title: "Atomic Habits",
+        author: "James Clear",
+        status: "Da leggere",
+        totalPages: 320,
+        currentPage: 42,
+        highlights: {},
+        pages: [
+          "Habits are the compound interest of self-improvement. The same way that money multiplies through compound interest, the effects of your habits multiply as you repeat them. They seem to make little difference on any given day and yet the impact they deliver over the months and years can be enormous. It is only when looking back two, five, or perhaps ten years later that the value of good habits and the cost of bad ones becomes strikingly apparent. Success is the product of daily habits, not once-in-a-lifetime transformations.",
+          "You do not rise to the level of your goals. You fall to the level of your systems. Your goal is your desired outcome. Your system is the collection of daily habits that will get you there. This year, spend less time focusing on outcomes and more time focusing on the habits that precede the results. Every action you take is a vote for the type of person you wish to become."
+        ]
+      }
+    ];
+
+    // Offline mini-dictionaries (demo StarDict IT->IT & EN->IT)
+    const dictIT = {
+      "abbazia": "s.f. Monastero retto da un abate o da una badessa, dotato di chiesa e beni propri.",
+      "tetragono": "agg. / s.m. Che ha quattro angoli; fig. saldo, incrollabile, tetragono ai colpi della sorte.",
+      "laudi": "s.f.pl. Nella liturgia cattolica, preghiera mattutina dell'ufficio divino recitata all'alba.",
+      "scosceso": "agg. Ripido, dirupato, difficile da salire o percorrere.",
+      "mole": "s.f. Massa imponente, costruzione di grandissime dimensioni.",
+      "indagine": "s.f. Ricerca accurata e metodica volta ad accertare fatti o verità."
+    };
+    const dictENIT = {
+      "habits": "abitudini (s.f.pl.) — comportamenti ripetuti regolarmente.",
+      "compound": "composto / interesse composto — che si accumula nel tempo.",
+      "improvement": "miglioramento (s.m.) — progresso, perfezionamento.",
+      "enormous": "enorme (agg.) — vastissimo, di grandi proporzioni.",
+      "strikingly": "in modo sorprendente / evidente (avv.).",
+      "apparent": "evidente, manifesto (agg.) — [falso amico: non solo 'apparente'].",
+      "outcome": "risultato, esito (s.m.).",
+      "systems": "sistemi, metodi organizzati (s.m.pl.).",
+      "precede": "precedere (v.) — venire prima di."
+    };
+
+    // --- State ---
+    let activeBookIdx = 0;
+    let globalFontSize = 26; // Global font size for all books!
+    let fontFamily = "serif";
+    let touchLocked = false;
+    let nightMode = false;
+    let showZones = false;
+    let wifiAtHome = true;
+    let syncPending = false;
+    let isFlipped180 = false;
+    let imuRotationLocked = false;
+    let sleepState = "awake"; // awake | custom | cover
+    let scaleMode = "pocket";
+    let partialCount = 0;
+    let geminiQueue = [];
+    const FULL_REFRESH_EVERY = 10;
+
+    // Selection state
+    let selectionActive = false;
+    let selStart = -1;
+    let selEnd = -1;
+    let currentWords = [];
+
+    // DOM Refs
+    const screenViewport = document.getElementById("screenViewport");
+    const buttonsRowTop = document.getElementById("buttonsRowTop");
+    const einkDisplay = document.getElementById("einkDisplay");
+    const pageText = document.getElementById("pageText");
+    const selectionBar = document.getElementById("selectionBar");
+    const normalStatusBar = document.getElementById("normalStatusBar");
+    const lookupPopup = document.getElementById("lookupPopup");
+    const lookupTitle = document.getElementById("lookupTitle");
+    const lookupBody = document.getElementById("lookupBody");
+
+    const bookProgressFill = document.getElementById("bookProgressFill");
+    const bookPercentLabel = document.getElementById("bookPercentLabel");
+    const bookPagesLabel = document.getElementById("bookPagesLabel");
+    const syncStatusIndicator = document.getElementById("syncStatusIndicator");
+    const imuBadge = document.getElementById("imuBadge");
+    const touchLockBadge = document.getElementById("touchLockBadge");
+    const einkToast = document.getElementById("einkToast");
+    const liveLogText = document.getElementById("liveLogText");
+    const refreshCounter = document.getElementById("refreshCounter");
+
+    const controlCenterOverlay = document.getElementById("controlCenterOverlay");
+    const readerMenuOverlay = document.getElementById("readerMenuOverlay");
+    const syncOverlay = document.getElementById("syncOverlay");
+    const sleepCustomOverlay = document.getElementById("sleepCustomOverlay");
+    const sleepCoverOverlay = document.getElementById("sleepCoverOverlay");
+    const btnPowerOk = document.getElementById("btnPowerOk");
+    const powerHoldBar = document.getElementById("powerHoldBar");
+    const btnSideLeft = document.getElementById("btnSideLeft");
+    const btnSideRight = document.getElementById("btnSideRight");
+
+    function log(msg) { liveLogText.textContent = msg; }
+
+    function applyScale() {
+      const maxAvail = Math.min(window.innerWidth - 56, 760);
+      const targetWidth = scaleMode === "pocket" ? Math.min(440, maxAvail) : Math.min(720, maxAvail);
+      const scale = targetWidth / 800;
+      screenViewport.style.width = `${Math.round(800 * scale)}px`;
+      screenViewport.style.height = `${Math.round(480 * scale)}px`;
+      einkDisplay.style.transform = `scale(${scale})`;
+      buttonsRowTop.style.width = `${Math.round(800 * scale) + 20}px`;
+    }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      einkToast.textContent = msg;
+      einkToast.classList.remove("hidden");
+      einkToast.style.backgroundColor = nightMode ? "#141412" : "#ecebe3";
+      einkToast.style.color = nightMode ? "#e6e5dc" : "#141412";
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => einkToast.classList.add("hidden"), 1500);
+    }
+
+    function triggerEinkRefresh(forceFull = false) {
+      if (forceFull || partialCount >= FULL_REFRESH_EVERY) {
+        partialCount = 0;
+        einkDisplay.classList.add("full-refresh-flash");
+        setTimeout(() => einkDisplay.classList.remove("full-refresh-flash"), 150);
+      } else {
+        partialCount++;
+        einkDisplay.classList.add("partial-refresh");
+        setTimeout(() => einkDisplay.classList.remove("partial-refresh"), 65);
+      }
+      refreshCounter.textContent = `Refresh: ${partialCount}/${FULL_REFRESH_EVERY}`;
+    }
+
+    function cleanWord(w) {
+      return w.toLowerCase().replace(/^[^a-zA-ZàèéìòùÀÈÉÌÒÙ']+|[^a-zA-ZàèéìòùÀÈÉÌÒÙ']+$/g, "").replace(/^l'|^un'|^d'/, "");
+    }
+
+    function getSelectedText() {
+      if (!selectionActive || selStart < 0) return "";
+      const a = Math.min(selStart, selEnd);
+      const b = Math.max(selStart, selEnd);
+      return currentWords.slice(a, b + 1).join(" ");
+    }
+
+    const sizeLabels = { 22: "S", 26: "M", 30: "L", 34: "XL" };
+
+    function render() {
+      const book = books[activeBookIdx];
+      const pageIdx = book.currentPage % book.pages.length;
+      const pct = ((book.currentPage / book.totalPages) * 100).toFixed(1);
+      const rawText = book.pages[pageIdx];
+      currentWords = rawText.split(" ");
+      const hlSet = book.highlights[pageIdx] || new Set();
+
+      // Build clickable word spans (for long-press / double-click Android selection)
+      pageText.innerHTML = "";
+      pageText.style.fontSize = `${globalFontSize}px`;
+      pageText.style.lineHeight = "1.38";
+      pageText.className = `${fontFamily === "serif" ? "eink-serif" : "eink-sans"} flex-1 overflow-hidden text-justify relative z-20`;
+
+      const a = Math.min(selStart, selEnd);
+      const b = Math.max(selStart, selEnd);
+
+      currentWords.forEach((word, idx) => {
+        if (selectionActive && idx === a) {
+          const pinL = document.createElement("span");
+          pinL.className = "sel-pin";
+          pinL.title = "Pin sinistro";
+          pageText.appendChild(pinL);
+        }
+        const span = document.createElement("span");
+        span.textContent = word;
+        span.dataset.idx = idx;
+        span.className = "word-span";
+        if (selectionActive && idx >= a && idx <= b) {
+          span.classList.add("word-selected");
+        } else if (hlSet.has(idx)) {
+          span.classList.add("word-highlighted");
+        }
+        pageText.appendChild(span);
+        if (selectionActive && idx === b) {
+          const pinR = document.createElement("span");
+          pinR.className = "sel-pin";
+          pinR.title = "Pin destro";
+          pageText.appendChild(pinR);
+        }
+        pageText.appendChild(document.createTextNode(" "));
+      });
+
+      // Toggle selection bar vs status bar
+      selectionBar.classList.toggle("hidden", !selectionActive);
+      normalStatusBar.classList.toggle("hidden", selectionActive);
+
+      // Dynamic Highlight Toggle Button (Sottolinea <-> Rimuovi)
+      const actHighlightBtn = document.getElementById("actHighlight");
+      if (selectionActive && selStart >= 0) {
+        const allHighlighted = isRangeHighlighted(hlSet, a, b);
+        if (allHighlighted) {
+          actHighlightBtn.textContent = "✕ Rimuovi";
+          actHighlightBtn.style.backgroundColor = nightMode ? "#e6e5dc" : "#141412";
+          actHighlightBtn.style.color = nightMode ? "#141412" : "#ecebe3";
+        } else {
+          actHighlightBtn.textContent = "✎ Sottolinea";
+          actHighlightBtn.style.backgroundColor = "transparent";
+          actHighlightBtn.style.color = "inherit";
+        }
+      }
+
+      // Status bar values
+      bookProgressFill.style.width = `${pct}%`;
+      bookPercentLabel.textContent = `${pct}%`;
+      bookPagesLabel.textContent = `${book.currentPage} / ${book.totalPages}`;
+      syncStatusIndicator.textContent = syncPending ? "• In attesa" : "✓ Sync";
+      imuBadge.textContent = imuRotationLocked ? (isFlipped180 ? "SX 🔒" : "DX 🔒") : (isFlipped180 ? "SX ↻" : "DX ↻");
+
+      // Physical buttons inversion visual cue on 180° flip
+      if (isFlipped180) {
+        buttonsRowTop.style.flexDirection = "row-reverse";
+        btnSideLeft.textContent = "DOWN ▶";
+        btnSideRight.textContent = "◀ UP";
+      } else {
+        buttonsRowTop.style.flexDirection = "row";
+        btnSideLeft.textContent = "◀ UP";
+        btnSideRight.textContent = "DOWN ▶";
+      }
+
+      if (touchLocked) {
+        touchLockBadge.classList.remove("hidden");
+        document.getElementById("ccTouchLockLabel").textContent = "Sblocca Touch";
+      } else {
+        touchLockBadge.classList.add("hidden");
+        document.getElementById("ccTouchLockLabel").textContent = "Blocca Touch";
+      }
+      document.getElementById("ccRotLockLabel").textContent = imuRotationLocked ? "IMU Blocc." : "IMU Auto";
+
+      // Night Mode
+      if (nightMode) {
+        einkDisplay.classList.add("night-mode");
+        [controlCenterOverlay, readerMenuOverlay, syncOverlay, lookupPopup].forEach(el => {
+          el.style.backgroundColor = "#141412";
+          el.style.color = "#e6e5dc";
+        });
+        touchLockBadge.style.color = "#141412";
+      } else {
+        einkDisplay.classList.remove("night-mode");
+        [controlCenterOverlay, readerMenuOverlay, syncOverlay, lookupPopup].forEach(el => {
+          el.style.backgroundColor = "#ecebe3";
+          el.style.color = "#141412";
+        });
+        touchLockBadge.style.color = "#ecebe3";
+      }
+
+      // Reader Menu
+      document.getElementById("menuBookTitle").textContent = `${book.title} • ${book.status}`;
+      document.getElementById("toggleBookReadStatusBtn").textContent = book.status === "Letto" ? "Segna Da leggere" : "Segna Letto ✓";
+      document.getElementById("book0Meta").textContent = `${books[0].status} • ${((books[0].currentPage/books[0].totalPages)*100).toFixed(0)}%`;
+      document.getElementById("book1Meta").textContent = `${books[1].status} • ${((books[1].currentPage/books[1].totalPages)*100).toFixed(0)}%`;
+      document.getElementById("geminiQueueCount").textContent = `Coda Gemini: ${geminiQueue.length}`;
+
+      document.querySelectorAll(".font-size-opt").forEach(btn => {
+        const sz = parseInt(btn.dataset.size, 10);
+        if (sz === globalFontSize) {
+          btn.style.backgroundColor = nightMode ? "#e6e5dc" : "#141412";
+          btn.style.color = nightMode ? "#141412" : "#ecebe3";
+        } else {
+          btn.style.backgroundColor = "transparent";
+          btn.style.color = "inherit";
+        }
+      });
+
+      // Cover info
+      document.getElementById("coverAuthor").textContent = book.author;
+      document.getElementById("coverTitle").textContent = book.title;
+      document.getElementById("coverProgress").textContent = `${pct}%`;
+
+      document.getElementById("touchZonesLayer").classList.toggle("hidden", !showZones);
+    }
+
+    function isRangeHighlighted(hlSet, a, b) {
+      if (!hlSet || a < 0 || b < a) return false;
+      for (let i = a; i <= b; i++) {
+        if (!hlSet.has(i)) return false;
+      }
+      return true;
+    }
+
+    function startSelectionAt(idx) {
+      const book = books[activeBookIdx];
+      const pageIdx = book.currentPage % book.pages.length;
+      const hlSet = book.highlights[pageIdx] || new Set();
+
+      selectionActive = true;
+      lookupPopup.classList.add("hidden");
+      selStart = idx;
+      selEnd = idx;
+      triggerEinkRefresh(false);
+      render();
+
+      if (hlSet.has(idx)) {
+        log(`Selezionata solo "${currentWords[idx]}" (già sottolineata) — premi "✕ Rimuovi" per togliere solo questa parola, oppure sposta i pin.`);
+      } else {
+        log(`Selezione avviata su "${currentWords[idx]}" — usa i pin SX/DX (o clicca un'altra parola) e scegli una o più azioni.`);
+      }
+    }
+
+    function clearSelection() {
+      selectionActive = false;
+      selStart = -1;
+      selEnd = -1;
+      lookupPopup.classList.add("hidden");
+      render();
+    }
+
+    function turnPage(delta, source) {
+      if (sleepState !== "awake") return;
+      if (selectionActive) clearSelection();
+      const book = books[activeBookIdx];
+      book.currentPage = Math.max(1, Math.min(book.totalPages, book.currentPage + delta));
+      syncPending = true;
+      triggerEinkRefresh(false);
+      render();
+      log(`Pagina ${delta > 0 ? "avanti" : "indietro"} (${source}) → ${book.currentPage}/${book.totalPages} (indicatore: • In attesa).`);
+    }
+
+    function toggleTouchLock(source) {
+      if (sleepState !== "awake") return;
+      touchLocked = !touchLocked;
+      triggerEinkRefresh(false);
+      render();
+      showToast(touchLocked ? "🔒 Touch Bloccato" : "🔓 Touch Sbloccato");
+      log(`Touch lettura ${touchLocked ? "bloccato" : "sbloccato"} (${source}).`);
+    }
+
+    // --- Word Long-Press & Tap Handling inside pageText ---
+    let wordPressTimer = null;
+    let wordLongPressed = false;
+
+    pageText.addEventListener("pointerdown", (e) => {
+      if (sleepState !== "awake") return;
+      const target = e.target.closest(".word-span");
+      if (!target) return;
+      wordLongPressed = false;
+      const idx = parseInt(target.dataset.idx, 10);
+
+      wordPressTimer = setTimeout(() => {
+        wordLongPressed = true;
+        if (touchLocked) {
+          showToast("🔒 Sblocca touch per selezionare");
+          return;
+        }
+        startSelectionAt(idx);
+      }, 380);
+    });
+
+    pageText.addEventListener("pointerup", () => clearTimeout(wordPressTimer));
+    pageText.addEventListener("pointerleave", () => clearTimeout(wordPressTimer));
+
+    // Double click shortcut on desktop for instant word selection
+    pageText.addEventListener("dblclick", (e) => {
+      if (sleepState !== "awake" || touchLocked) return;
+      const target = e.target.closest(".word-span");
+      if (!target) return;
+      startSelectionAt(parseInt(target.dataset.idx, 10));
+    });
+
+    // Click inside pageText: if selecting -> extend selection; else -> Left/Center/Right touch zone!
+    pageText.addEventListener("click", (e) => {
+      if (sleepState !== "awake" || wordLongPressed) return;
+      if (selectionActive) {
+        const target = e.target.closest(".word-span");
+        if (target) {
+          selEnd = parseInt(target.dataset.idx, 10);
+          lookupPopup.classList.add("hidden");
+          triggerEinkRefresh(false);
+          render();
+          log(`Selezione estesa: "${getSelectedText()}"`);
+        }
+        return;
+      }
+      // Compute relative X inside pageText for Left (25%) / Center (50%) / Right (25%)
+      const rect = pageText.getBoundingClientRect();
+      const relX = (e.clientX - rect.left) / rect.width;
+      if (relX < 0.25) {
+        if (touchLocked) { showToast("🔒 Usa UP / DOWN"); return; }
+        turnPage(-1, "tap SX");
+      } else if (relX > 0.75) {
+        if (touchLocked) { showToast("🔒 Usa UP / DOWN"); return; }
+        turnPage(1, "tap DX");
+      } else {
+        toggleTouchLock("tap centrale");
+      }
+    });
+
+    // Pin fine-tuning buttons (word-snapping)
+    document.getElementById("pinStartPrev").addEventListener("click", () => {
+      selStart = Math.max(0, Math.min(selStart, selEnd) - 1);
+      triggerEinkRefresh(false); render();
+    });
+    document.getElementById("pinStartNext").addEventListener("click", () => {
+      const a = Math.min(selStart, selEnd), b = Math.max(selStart, selEnd);
+      selStart = Math.min(b, a + 1); selEnd = b;
+      triggerEinkRefresh(false); render();
+    });
+    document.getElementById("pinEndPrev").addEventListener("click", () => {
+      const a = Math.min(selStart, selEnd), b = Math.max(selStart, selEnd);
+      selStart = a; selEnd = Math.max(a, b - 1);
+      triggerEinkRefresh(false); render();
+    });
+    document.getElementById("pinEndNext").addEventListener("click", () => {
+      const a = Math.min(selStart, selEnd), b = Math.max(selStart, selEnd);
+      selStart = a; selEnd = Math.min(currentWords.length - 1, b + 1);
+      triggerEinkRefresh(false); render();
+    });
+    document.getElementById("cancelSelectionBtn").addEventListener("click", clearSelection);
+
+    // 4 Selection Actions (keep selection bar OPEN so multiple actions can be chained!)
+    document.getElementById("actHighlight").addEventListener("click", () => {
+      const book = books[activeBookIdx];
+      const pageIdx = book.currentPage % book.pages.length;
+      if (!book.highlights[pageIdx]) book.highlights[pageIdx] = new Set();
+      const hlSet = book.highlights[pageIdx];
+      const a = Math.min(selStart, selEnd), b = Math.max(selStart, selEnd);
+      const snippet = getSelectedText();
+
+      if (isRangeHighlighted(hlSet, a, b)) {
+        for (let i = a; i <= b; i++) hlSet.delete(i);
+        triggerEinkRefresh(false);
+        render();
+        showToast("✕ Sottolineatura rimossa");
+        log(`Sottolineatura rimossa (menu ancora aperto per correggere o chiudere): "${snippet.slice(0, 45)}..."`);
+      } else {
+        for (let i = a; i <= b; i++) hlSet.add(i);
+        triggerEinkRefresh(false);
+        render();
+        showToast("✎ Sottolineato (menu aperto)");
+        log(`Sottolineatura salvata — il menu resta aperto se vuoi anche inviarla a Gemini o rimuoverla.`);
+      }
+    });
+
+    document.getElementById("actDictIt").addEventListener("click", () => {
+      const text = getSelectedText();
+      const first = cleanWord(text.split(" ")[0]);
+      lookupTitle.textContent = `📖 Dizionario IT (StarDict Offline) — "${first}"`;
+      lookupBody.textContent = dictIT[first] || `Voce dimostrativa per "${first}": sul reTerminal Sticky viene interrogato il dizionario StarDict Italiano completo salvato su MicroSD (100% offline, istantaneo).`;
+      lookupPopup.classList.remove("hidden");
+      triggerEinkRefresh(false);
+    });
+
+    document.getElementById("actTranslateEnIt").addEventListener("click", () => {
+      const text = getSelectedText();
+      const wordsCount = text.split(" ").length;
+      const first = cleanWord(text.split(" ")[0]);
+      if (wordsCount === 1) {
+        lookupTitle.textContent = `⇄ Traduzione EN→IT (StarDict Offline) — "${first}"`;
+        lookupBody.textContent = dictENIT[first] || `Traduzione offline EN→IT per "${first}" (da dizionario bilingue StarDict su MicroSD). Prova su parole del libro "Atomic Habits" come "habits", "outcome", "apparent"!`;
+      } else {
+        lookupTitle.textContent = `⇄ Traduzione Frase EN→IT (${wordsCount} parole)`;
+        lookupBody.textContent = `Una frase intera ("${text.slice(0, 55)}...") supera il dizionario offline parola-per-parola: con un tap su "✦ Invia a Gemini" viene messa in coda per traduzione contestuale AI.`;
+      }
+      lookupPopup.classList.remove("hidden");
+      triggerEinkRefresh(false);
+    });
+
+    document.getElementById("actGemini").addEventListener("click", () => {
+      const text = getSelectedText();
+      geminiQueue.push({ book: books[activeBookIdx].title, page: books[activeBookIdx].currentPage, text });
+      triggerEinkRefresh(false);
+      render();
+      showToast(`✦ Salvato per Gemini (${geminiQueue.length})`);
+      log(`Citazione accodata in /gemini_queue.jsonl (menu aperto se vuoi anche sottolinearla): "${text.slice(0, 42)}..."`);
+    });
+
+    document.getElementById("closeLookupBtn").addEventListener("click", () => lookupPopup.classList.add("hidden"));
+
+    // --- Sync & Dual Sleep ---
+    function runManualSync() {
+      controlCenterOverlay.classList.add("hidden");
+      readerMenuOverlay.classList.add("hidden");
+      syncOverlay.classList.remove("hidden");
+      const detail = document.getElementById("syncOverlayDetail");
+      const bar = document.getElementById("syncProgressBar");
+      document.getElementById("syncOverlayTitle").textContent = "CrossPoint Sync";
+      bar.style.width = "25%";
+      if (wifiAtHome) {
+        detail.textContent = "Wi-Fi 2.4 GHz (Casa) → Smart Sync...";
+        setTimeout(() => { bar.style.width = "100%"; detail.textContent = "✓ Sincronizzato!"; }, 500);
+        setTimeout(() => {
+          syncOverlay.classList.add("hidden");
+          syncPending = false;
+          render();
+          showToast("✓ Sync completato");
+          log("Smart Sync completato → indicatore barra aggiornato a ✓ Sync.");
+        }, 1000);
+      } else {
+        detail.textContent = "Fuori casa: timeout Wi-Fi 4s...";
+        setTimeout(() => { bar.style.width = "70%"; }, 500);
+        setTimeout(() => {
+          syncOverlay.classList.add("hidden");
+          showToast("Offline — resta • In attesa");
+          log("Wi-Fi assente: lettura offline, indicatore resta • In attesa.");
+        }, 1050);
+      }
+    }
+
+    function enterSleep(mode) {
+      // mode: "custom" (manual POWER hold) | "cover" (idle timeout)
+      if (sleepState !== "awake") return;
+      clearSelection();
+      controlCenterOverlay.classList.add("hidden");
+      readerMenuOverlay.classList.add("hidden");
+      syncOverlay.classList.remove("hidden");
+      const detail = document.getElementById("syncOverlayDetail");
+      const bar = document.getElementById("syncProgressBar");
+      document.getElementById("syncOverlayTitle").textContent = mode === "custom" ? "Spegnimento + Auto-Sync" : "Standby Inattività + Auto-Sync";
+      bar.style.width = "25%";
+
+      const finishSleep = (synced) => {
+        syncOverlay.classList.add("hidden");
+        sleepState = mode;
+        if (synced) syncPending = false;
+        triggerEinkRefresh(true);
+        if (mode === "custom") {
+          document.getElementById("customSleepSyncMsg").textContent = synced
+            ? "✓ Sincronizzato • Spento (Immagine Custom) • Tieni premuto POWER/OK 3s per risvegliare"
+            : "⚡ Fuori casa (abort 4s) • Spento (Immagine Custom) • Tieni premuto POWER/OK 3s";
+          sleepCustomOverlay.classList.remove("hidden");
+          log(`Sleep Manuale → Immagine Personalizzata (${synced ? "sync OK" : "offline 4s"}).`);
+        } else {
+          document.getElementById("coverSleepSyncMsg").textContent = synced
+            ? "✓ Posizione sincronizzata automaticamente prima dello standby."
+            : "⚡ Fuori casa: salvato su MicroSD, sync saltato dopo 4s.";
+          sleepCoverOverlay.classList.remove("hidden");
+          log(`Standby per Inattività → Copertina del libro (${synced ? "sync OK" : "offline 4s"}).`);
+        }
+      };
+
+      if (wifiAtHome) {
+        detail.textContent = "Wi-Fi 2.4 GHz → Smart Sync automatico...";
+        setTimeout(() => { bar.style.width = "95%"; }, 380);
+        setTimeout(() => finishSleep(true), 780);
+      } else {
+        detail.textContent = "Fuori casa: ricerca Wi-Fi (timeout 4s)...";
+        setTimeout(() => { bar.style.width = "70%"; }, 450);
+        setTimeout(() => finishSleep(false), 950);
+      }
+    }
+
+    function wakeFromSleep() {
+      sleepState = "awake";
+      sleepCustomOverlay.classList.add("hidden");
+      sleepCoverOverlay.classList.add("hidden");
+      triggerEinkRefresh(true);
+      render();
+      showToast("Risveglio silenzioso OK");
+      log("Wake Guard 3s completato: ripresa immediata.");
+    }
+
+    // --- Control Center & Menu ---
+    document.getElementById("topSwipeBar").addEventListener("click", () => {
+      if (sleepState !== "awake") return;
+      controlCenterOverlay.classList.toggle("hidden");
+      readerMenuOverlay.classList.add("hidden");
+    });
+    document.getElementById("closeControlCenter").addEventListener("click", () => controlCenterOverlay.classList.add("hidden"));
+    document.getElementById("ccNightMode").addEventListener("click", () => { nightMode = !nightMode; triggerEinkRefresh(true); render(); });
+    document.getElementById("ccFullRefresh").addEventListener("click", () => { controlCenterOverlay.classList.add("hidden"); triggerEinkRefresh(true); });
+    document.getElementById("ccTouchLock").addEventListener("click", () => { controlCenterOverlay.classList.add("hidden"); toggleTouchLock("Centro Controllo"); });
+    document.getElementById("ccRotLock").addEventListener("click", () => {
+      imuRotationLocked = !imuRotationLocked;
+      render();
+      log(`Rotazione IMU 180° ${imuRotationLocked ? "BLOCCATA (ideale da sdraiato)" : "ATTIVA (auto DX↔SX)"}.`);
+    });
+    document.getElementById("ccSyncNow").addEventListener("click", runManualSync);
+
+    // Side buttons (respect 180° flip)
+    btnSideLeft.addEventListener("click", () => turnPage(isFlipped180 ? 1 : -1, "tasto fisico"));
+    btnSideRight.addEventListener("click", () => turnPage(isFlipped180 ? -1 : 1, "tasto fisico"));
+
+    // POWER/OK hold vs click
+    let holdTimer = null, holdInterval = null, holdTriggered = false;
+    function startHold(e) {
+      e.preventDefault();
+      holdTriggered = false;
+      const req = sleepState !== "awake" ? 1300 : 800;
+      const start = Date.now();
+      powerHoldBar.style.width = "0%";
+      holdInterval = setInterval(() => {
+        powerHoldBar.style.width = `${Math.min(100, ((Date.now() - start) / req) * 100)}%`;
+      }, 30);
+      holdTimer = setTimeout(() => {
+        holdTriggered = true;
+        clearInterval(holdInterval);
+        powerHoldBar.style.width = "0%";
+        sleepState !== "awake" ? wakeFromSleep() : enterSleep("custom");
+      }, req);
+    }
+    function endHold() {
+      clearTimeout(holdTimer); clearInterval(holdInterval); powerHoldBar.style.width = "0%";
+      if (!holdTriggered) {
+        if (sleepState !== "awake") { log("Click breve ignorato: Wake Guard 3s anti-tasca attivo."); }
+        else { controlCenterOverlay.classList.add("hidden"); readerMenuOverlay.classList.toggle("hidden"); render(); }
+      }
+    }
+    btnPowerOk.addEventListener("mousedown", startHold);
+    btnPowerOk.addEventListener("mouseup", endHold);
+    btnPowerOk.addEventListener("mouseleave", () => { clearTimeout(holdTimer); clearInterval(holdInterval); powerHoldBar.style.width = "0%"; });
+    btnPowerOk.addEventListener("touchstart", startHold, { passive: false });
+    btnPowerOk.addEventListener("touchend", endHold);
+
+    // Menu buttons
+    document.getElementById("closeReaderMenu").addEventListener("click", () => readerMenuOverlay.classList.add("hidden"));
+    document.querySelectorAll(".font-size-opt").forEach(btn => {
+      btn.addEventListener("click", () => {
+        globalFontSize = parseInt(btn.dataset.size, 10);
+        triggerEinkRefresh(false); render();
+        log(`Font globale impostato su ${btn.dataset.label} (valido per tutti i libri).`);
+      });
+    });
+    document.getElementById("fontSerifBtn").addEventListener("click", () => { fontFamily = "serif"; render(); });
+    document.getElementById("fontSansBtn").addEventListener("click", () => { fontFamily = "sans"; render(); });
+    document.getElementById("toggleBookReadStatusBtn").addEventListener("click", () => {
+      const b = books[activeBookIdx];
+      b.status = b.status === "Letto" ? "Da leggere" : "Letto";
+      render();
+      log(`"${b.title}" segnato manualmente come: ${b.status} (resta in elenco).`);
+    });
+    document.getElementById("switchBook0").addEventListener("click", () => {
+      activeBookIdx = 0; clearSelection(); readerMenuOverlay.classList.add("hidden"); triggerEinkRefresh(true); render();
+    });
+    document.getElementById("switchBook1").addEventListener("click", () => {
+      activeBookIdx = 1; clearSelection(); readerMenuOverlay.classList.add("hidden"); triggerEinkRefresh(true); render();
+    });
+    document.getElementById("menuSyncBtn").addEventListener("click", runManualSync);
+    document.getElementById("menuSleepBtn").addEventListener("click", () => enterSleep("custom"));
+
+    // Simulator bar controls
+    document.getElementById("toggleScaleBtn").addEventListener("click", (e) => {
+      scaleMode = scaleMode === "pocket" ? "full" : "pocket";
+      e.target.textContent = scaleMode === "pocket" ? "Scala: Tasca" : "Scala: Zoom";
+      applyScale();
+    });
+    document.getElementById("simImuFlipBtn").addEventListener("click", () => {
+      if (sleepState !== "awake") return;
+      if (imuRotationLocked) {
+        showToast("⟳ Rotazione IMU bloccata");
+        log("Ribaltamento 180° ignorato: blocco rotazione attivo nel Centro di Controllo.");
+        return;
+      }
+      isFlipped180 = !isFlipped180;
+      triggerEinkRefresh(true);
+      render();
+      showToast(isFlipped180 ? "↻ Ribaltato 180° (Mano SX)" : "↻ Ribaltato 180° (Mano DX)");
+      log(`IMU ha rilevato ribaltamento 180° → passato a ${isFlipped180 ? "Mano SX" : "Mano DX"}, tasti UP/DOWN invertiti.`);
+    });
+    document.getElementById("simIdleTimeoutBtn").addEventListener("click", () => enterSleep("cover"));
+    document.getElementById("toggleWifiEnvBtn").addEventListener("click", (e) => {
+      wifiAtHome = !wifiAtHome;
+      e.target.textContent = wifiAtHome ? "Wi-Fi: A casa" : "Wi-Fi: Fuori casa";
+    });
+    document.getElementById("toggleZonesBtn").addEventListener("click", (e) => {
+      showZones = !showZones;
+      render();
+    });
+
+    window.addEventListener("resize", applyScale);
+    applyScale();
+    render();
+  </script>
+</body>
+</html>
