@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>reTerminal Sticky Mod — Core System UX Prototype (480×800)</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    .eink {
+      width: 240px;
+      height: 400px;
+      background: #f5f5f0;
+      color: #111111;
+      border: 2.5px solid #181818;
+      border-radius: 10px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      user-select: none;
+      position: relative;
+      transition: filter 0.12s ease;
+    }
+    .eink.night {
+      filter: invert(1);
+    }
+    .eink.flash {
+      filter: invert(1) contrast(1.4);
+    }
+    .dither {
+      background-image: radial-gradient(#111 0.65px, transparent 0.65px);
+      background-size: 3.5px 3.5px;
+      background-color: #e9e9e2;
+    }
+    .btn-row {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 12px;
+      border: 2px solid #111;
+      border-radius: 4px;
+      background: #fff;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .btn-row.active {
+      background: #111;
+      color: #fff;
+    }
+    .cc-sheet {
+      position: absolute;
+      inset: 0 0 auto 0;
+      background: #f5f5f0;
+      border-bottom: 3px solid #111;
+      padding: 8px;
+      z-index: 20;
+      display: none;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .cc-sheet.open {
+      display: flex;
+    }
+    .cc-btn {
+      border: 1.5px solid #111;
+      background: #fff;
+      color: #111;
+      padding: 6px 4px;
+      font-size: 10px;
+      font-weight: 700;
+      text-align: center;
+      cursor: pointer;
+      border-radius: 3px;
+    }
+    .cc-btn.on {
+      background: #111;
+      color: #fff;
+    }
+  </style>
+</head>
+<body class="bg-transparent text-[var(--foreground)] antialiased p-0 m-0">
+  <div class="py-1 flex flex-col items-center gap-2 min-w-0">
+    <!-- Top simulation controls -->
+    <div class="flex flex-wrap items-center justify-center gap-1 border-b border-[var(--card-border)] pb-1.5 w-full text-xs">
+      <button onclick="toggleCC()" class="px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)]">↓ Controlli</button>
+      <button onclick="cycleNet()" id="btn-net" class="px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)]">Rete: Offline</button>
+      <button onclick="toggleBook()" id="btn-book" class="px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)]">Libro: Sì</button>
+      <button onclick="triggerStandby()" class="px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)]">Standby 5m</button>
+      <button onclick="triggerPowerOff()" class="px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--primary)] text-[var(--primary-foreground)]">Spegni</button>
+    </div>
+
+    <!-- 480x800 scaled E-Ink Frame -->
+    <div class="eink" id="eink">
+      <!-- Control Center Overlay -->
+      <div class="cc-sheet" id="cc-sheet">
+        <div style="display:flex;justify-content:space-between;align-items:center;font-size:10px;font-weight:800;border-bottom:1px solid #111;padding-bottom:4px;">
+          <span>CENTRO DI CONTROLLO</span>
+          <span onclick="toggleCC()" style="cursor:pointer;border:1px solid #111;padding:0 5px;">✕</span>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:5px;">
+          <div class="cc-btn" id="cc-night" onclick="toggleNight()">☾ Notte</div>
+          <div class="cc-btn" onclick="doFullRefresh()">↻ Pulisci</div>
+          <div class="cc-btn" id="cc-wifi" onclick="cycleNet()">⇄ Wi-Fi / Sync</div>
+          <div class="cc-btn on" id="cc-imu" onclick="toggleImu()">⟲ IMU Auto</div>
+        </div>
+        <div class="cc-btn" style="background:#111;color:#fff;" onclick="toggleCC();triggerPowerOff();">⏻ Spegni dispositivo</div>
+      </div>
+
+      <!-- Dynamic Screen Content -->
+      <div id="view" style="height:100%;display:flex;flex-direction:column;"></div>
+    </div>
+
+    <!-- Status / Wake Guard hint -->
+    <div id="status-hint" class="text-xs text-[var(--muted-foreground)] text-center px-2">
+      Tocca le voci, apri <strong>↓ Controlli</strong> o testa <strong>Standby 5m</strong> da Home / Sudoku / E-Reader.
+    </div>
+  </div>
+
+  <script>
+    let screen = 'home'; // home | games | apps | settings | reader | sudoku | standby | poweroff
+    let lastActive = 'home';
+    let hasBook = true;
+    let netStates = ['Offline', 'Wi-Fi ✓', 'Sync...'];
+    let netIdx = 0;
+    let nightMode = false;
+    let imuAuto = true;
+    let wakeTimer = null;
+    let wakeProgress = 0;
+
+    function render() {
+      const v = document.getElementById('view');
+      const hint = document.getElementById('status-hint');
+
+      if (screen === 'home') {
+        lastActive = 'home';
+        const resumeHtml = hasBook
+          ? `<div class="dither" style="width:38px;height:54px;border:1.5px solid #111;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;flex-shrink:0;">EPUB</div>
+             <div style="min-width:0;flex:1;display:flex;flex-direction:column;gap:3px;">
+               <div style="display:flex;justify-content:space-between;font-size:10px;font-weight:700;">
+                 <span>RIPRENDI LETTURA</span><span>34%</span>
+               </div>
+               <div style="font-size:12px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Il Nome della Rosa</div>
+               <div style="height:4px;border:1px solid #111;background:#fff;"><div style="width:34%;height:100%;background:#111;"></div></div>
+             </div>`
+          : `<div style="width:100%;text-align:center;">
+               <div style="font-size:12px;font-weight:800;">Nessun libro aperto</div>
+               <div style="font-size:10px;color:#444;margin-top:2px;">Tocca per aprire la Libreria ›</div>
+             </div>`;
+
+        v.innerHTML = `
+          <!-- ZONA SOPRA 20% -->
+          <div onclick="toggleCC()" title="Swipe dall'alto: Centro di Controllo" style="height:20%;padding:8px 10px 6px 10px;border-bottom:2px solid #111;display:flex;flex-direction:column;justify-content:space-between;background:#f5f5f0;cursor:pointer;">
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;">
+              <div style="font-size:26px;font-weight:800;line-height:1;">12:53</div>
+              <div style="display:flex;flex-direction:column;align-items:flex-end;gap:2px;font-size:11px;font-weight:700;line-height:1.1;">
+                <span>84% [■■■ ]</span>
+                <span>${netStates[netIdx]}</span>
+              </div>
+            </div>
+            <div style="display:flex;justify-content:space-between;align-items:center;font-size:11px;font-weight:700;border-top:1px solid #bbb;padding-top:3px;">
+              <span>Dom 20 Dic 2026</span>
+              <span style="border:1px solid #111;padding:0 4px;background:#fff;">W51</span>
+            </div>
+          </div>
+
+          <!-- ZONA CENTRALE 60% -->
+          <div style="height:60%;padding:10px;display:flex;flex-direction:column;gap:8px;">
+            <div class="btn-row" onclick="go('reader')"><span>E-Reader</span><span>›</span></div>
+            <div class="btn-row" onclick="go('apps')"><span>Applicazioni</span><span>›</span></div>
+            <div class="btn-row" onclick="go('games')"><span>Giochi</span><span>›</span></div>
+            <div class="btn-row" onclick="go('settings')"><span>Impostazioni</span><span>›</span></div>
+          </div>
+
+          <!-- FASCIA SOTTO 20% -->
+          <div onclick="go('reader')" style="height:20%;padding:7px 10px 9px 10px;border-top:2px solid #111;display:flex;align-items:center;gap:9px;background:#fff;cursor:pointer;">
+            ${resumeHtml}
+          </div>`;
+        hint.innerHTML = '<strong>Home (20% / 60% / 20%)</strong> — Tocca la zona sopra per aprire i Controlli, o entra in Giochi / E-Reader.';
+        return;
+      }
+
+      if (screen === 'games') {
+        lastActive = 'games';
+        v.innerHTML = subHeader('GIOCHI') + `
+          <div style="flex:1;padding:10px;display:flex;flex-direction:column;gap:8px;">
+            <div class="btn-row" style="flex:0 0 46px;" onclick="go('sudoku')"><span>Sudoku</span><span>›</span></div>
+            <div class="btn-row" style="flex:0 0 46px;opacity:0.55;"><span>Wordle (in arrivo)</span><span>›</span></div>
+            <div class="btn-row" style="flex:0 0 46px;opacity:0.55;"><span>Spelling Bee (in arrivo)</span><span>›</span></div>
+          </div>`;
+        hint.innerHTML = '<strong>Sotto-menu Giochi</strong> — Apri <strong>Sudoku</strong> e poi premi <strong>Standby 5m</strong> per vedere il bloccaschermo anti-spoiler.';
+        return;
+      }
+
+      if (screen === 'apps') {
+        lastActive = 'apps';
+        v.innerHTML = subHeader('APPLICAZIONI') + `
+          <div style="flex:1;padding:10px;display:flex;flex-direction:column;gap:8px;">
+            <div class="btn-row" style="flex:0 0 46px;opacity:0.6;"><span>Termometro SHT40</span><span>›</span></div>
+            <div class="btn-row" style="flex:0 0 46px;opacity:0.6;"><span>Gemini AI (Fase 2)</span><span>›</span></div>
+          </div>`;
+        hint.innerHTML = '<strong>Sotto-menu Applicazioni</strong> — Qui vivranno le utility dedicate.';
+        return;
+      }
+
+      if (screen === 'settings') {
+        lastActive = 'settings';
+        v.innerHTML = subHeader('IMPOSTAZIONI') + `
+          <div style="flex:1;padding:10px;display:flex;flex-direction:column;gap:6px;font-size:11px;font-weight:700;">
+            <div style="border-bottom:1px solid #bbb;padding:6px 2px;display:flex;justify-content:space-between;"><span>Standby automatico</span><span>5 min</span></div>
+            <div style="border-bottom:1px solid #bbb;padding:6px 2px;display:flex;justify-content:space-between;"><span>Wake Guard</span><span>3s silenzioso</span></div>
+            <div style="border-bottom:1px solid #bbb;padding:6px 2px;display:flex;justify-content:space-between;"><span>Touch Wake</span><span>OFF</span></div>
+            <div style="border-bottom:1px solid #bbb;padding:6px 2px;display:flex;justify-content:space-between;"><span>Sync Server</span><span>CrossPoint</span></div>
+          </div>`;
+        hint.innerHTML = '<strong>Impostazioni Core</strong> — Premi <strong>←</strong> per tornare alla Home.';
+        return;
+      }
+
+      if (screen === 'reader') {
+        lastActive = 'reader';
+        v.innerHTML = subHeader('E-READER (DEMO)') + `
+          <div style="flex:1;padding:10px;font-family:Georgia,serif;font-size:12px;line-height:1.45;background:#fff;">
+            <p style="margin:0 0 8px 0;">In principio era il Verbo e il Verbo era presso Dio...</p>
+            <p style="margin:0;"><em>(In lettura reale lo schermo ruota in orizzontale 800×480.)</em></p>
+          </div>
+          <div style="padding:4px 8px;border-top:1.5px solid #111;font-size:10px;font-weight:700;display:flex;justify-content:space-between;">
+            <span>34.2% • ✓ Sync</span><span>84%</span>
+          </div>`;
+        hint.innerHTML = 'Premi <strong>Standby 5m</strong> qui per vedere la Copertina, oppure <strong>Spegni</strong> per l\'Immagine Globale.';
+        return;
+      }
+
+      if (screen === 'sudoku') {
+        lastActive = 'sudoku';
+        v.innerHTML = subHeader('SUDOKU (DEMO)') + `
+          <div style="flex:1;padding:10px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;background:#fff;">
+            <div style="width:150px;height:150px;border:3px solid #111;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);">
+              <div class="dither" style="border:1px solid #111;display:flex;align-items:center;justify-content:center;font-weight:800;">5</div>
+              <div style="border:1px solid #111;display:flex;align-items:center;justify-content:center;">3</div>
+              <div style="border:1px solid #111;"></div>
+              <div style="border:1px solid #111;"></div>
+              <div class="dither" style="border:1px solid #111;display:flex;align-items:center;justify-content:center;font-weight:800;">7</div>
+              <div style="border:1px solid #111;"></div>
+              <div style="border:1px solid #111;"></div>
+              <div style="border:1px solid #111;"></div>
+              <div class="dither" style="border:1px solid #111;display:flex;align-items:center;justify-content:center;font-weight:800;">9</div>
+            </div>
+            <div style="font-size:10px;font-weight:700;">Timer attivo in background</div>
+          </div>`;
+        hint.innerHTML = 'Premi <strong>Standby 5m</strong> qui per vedere la schermata <strong>IN PAUSA</strong> (griglia nascosta, timer fermo!).';
+        return;
+      }
+
+      if (screen === 'standby') {
+        let body = '';
+        if (lastActive === 'reader') {
+          body = `
+            <div class="dither" style="flex:1;margin:14px;border:2.5px solid #111;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:12px;text-align:center;">
+              <div style="font-size:10px;font-weight:700;letter-spacing:1px;">STANDBY LETTURA</div>
+              <div style="font-size:17px;font-weight:800;margin:10px 0;font-family:Georgia,serif;">Il Nome della Rosa</div>
+              <div style="font-size:11px;">Umberto Eco</div>
+            </div>`;
+        } else if (lastActive === 'sudoku') {
+          body = `
+            <div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:16px;text-align:center;">
+              <div style="font-size:11px;font-weight:700;letter-spacing:1.5px;">SUDOKU</div>
+              <div style="font-size:22px;font-weight:800;border:2.5px solid #111;padding:6px 16px;background:#fff;">IN PAUSA</div>
+              <div style="font-size:10px;color:#444;">Griglia nascosta • Timer fermo</div>
+            </div>`;
+        } else {
+          body = `
+            <div style="flex:1;display:flex;align-items:center;justify-content:center;">
+              <div style="font-size:24px;font-weight:800;letter-spacing:3px;">STANDBY</div>
+            </div>`;
+        }
+        v.innerHTML = body + wakeBar('Tieni premuto qui 3s (Wake Guard silenzioso)');
+        hint.innerHTML = '<strong>Standby automatico (5 min)</strong> — Touch bloccato. Tieni premuto la barra in basso per simulare i 3s di <code>POWER</code>.';
+        return;
+      }
+
+      if (screen === 'poweroff') {
+        v.innerHTML = `
+          <div class="dither" style="flex:1;margin:12px;border:2px solid #111;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;text-align:center;padding:10px;">
+            <div style="font-size:28px;">⛰</div>
+            <div style="font-size:12px;font-weight:800;">IMMAGINE PERSONALIZZATA</div>
+            <div style="font-size:10px;">Dispositivo spento (Deep Sleep)</div>
+          </div>` + wakeBar('Tieni premuto qui 3s (Wake Guard silenzioso)');
+        hint.innerHTML = '<strong>Spegnimento manuale</strong> — Mostra sempre l\'immagine globale. Tieni premuto 3s (senza bip) per risvegliare.';
+        return;
+      }
+    }
+
+    function subHeader(title) {
+      return `
+        <div style="padding:8px 10px;border-bottom:2px solid #111;display:flex;justify-content:space-between;align-items:center;font-size:12px;font-weight:800;background:#f5f5f0;">
+          <span onclick="go('home')" style="cursor:pointer;">← ${title}</span>
+          <span style="font-size:10px;">12:53</span>
+        </div>`;
+    }
+
+    function wakeBar(label) {
+      return `
+        <div onmousedown="startWake()" onmouseup="cancelWake()" onmouseleave="cancelWake()" ontouchstart="startWake()" ontouchend="cancelWake()"
+             style="padding:7px 8px;border-top:2px solid #111;background:#fff;text-align:center;font-size:10px;font-weight:700;cursor:pointer;position:relative;overflow:hidden;">
+          <div id="wake-fill" style="position:absolute;left:0;top:0;bottom:0;width:0%;background:#111;opacity:0.2;"></div>
+          <span style="position:relative;z-index:2;">${label}</span>
+        </div>`;
+    }
+
+    function startWake() {
+      cancelWake();
+      wakeProgress = 0;
+      const fill = document.getElementById('wake-fill');
+      wakeTimer = setInterval(() => {
+        wakeProgress += 5;
+        if (fill) fill.style.width = wakeProgress + '%';
+        if (wakeProgress >= 100) {
+          cancelWake();
+          screen = (lastActive === 'reader' || lastActive === 'sudoku') ? lastActive : 'home';
+          doFullRefresh();
+          render();
+        }
+      }, 150); // 20 steps * 150ms = 3000ms
+    }
+
+    function cancelWake() {
+      if (wakeTimer) { clearInterval(wakeTimer); wakeTimer = null; }
+      const fill = document.getElementById('wake-fill');
+      if (fill) fill.style.width = '0%';
+    }
+
+    function go(s) { screen = s; render(); }
+    function triggerStandby() { document.getElementById('cc-sheet').classList.remove('open'); screen = 'standby'; render(); }
+    function triggerPowerOff() { document.getElementById('cc-sheet').classList.remove('open'); screen = 'poweroff'; render(); }
+
+    function toggleCC() {
+      if (screen === 'standby' || screen === 'poweroff') return;
+      document.getElementById('cc-sheet').classList.toggle('open');
+    }
+    function toggleNight() {
+      nightMode = !nightMode;
+      document.getElementById('eink').classList.toggle('night', nightMode);
+      document.getElementById('cc-night').classList.toggle('on', nightMode);
+    }
+    function toggleImu() {
+      imuAuto = !imuAuto;
+      const el = document.getElementById('cc-imu');
+      el.classList.toggle('on', imuAuto);
+      el.textContent = imuAuto ? '⟲ IMU Auto' : '⟲ IMU Blocc.';
+    }
+    function doFullRefresh() {
+      const e = document.getElementById('eink');
+      e.classList.add('flash');
+      setTimeout(() => e.classList.remove('flash'), 160);
+    }
+    function cycleNet() {
+      netIdx = (netIdx + 1) % netStates.length;
+      document.getElementById('btn-net').textContent = 'Rete: ' + netStates[netIdx];
+      document.getElementById('cc-wifi').classList.toggle('on', netIdx > 0);
+      if (screen === 'home') render();
+    }
+    function toggleBook() {
+      hasBook = !hasBook;
+      document.getElementById('btn-book').textContent = hasBook ? 'Libro: Sì' : 'Libro: No';
+      if (screen === 'home') render();
+    }
+
+    render();
+  </script>
+</body>
+</html>
