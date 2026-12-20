@@ -1,0 +1,578 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>reTerminal Sticky — Sudoku E-Ink 480×800 (Toybox Minimal)</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    /* Schermo E-Ink 480x800 (ratio 3:5) fedele a Toybox 1-bit (GfxRenderer::BW) */
+    .eink-screen {
+      --eink-white: #f2f1eb;
+      --eink-black: #141412;
+      background-color: var(--eink-white);
+      color: var(--eink-black);
+      font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+      position: relative;
+      overflow: hidden;
+      aspect-ratio: 480 / 800;
+    }
+
+    .eink-screen.night-mode {
+      --eink-white: #141412;
+      --eink-black: #f2f1eb;
+    }
+
+    /* Toybox LightGray (25% dither 1-bit) usato SOLO sugli indizi fissi che non ridipingono mai */
+    .toybox-dither-25 {
+      background-image: radial-gradient(var(--eink-black) 0.7px, transparent 0.7px);
+      background-size: 4px 4px;
+    }
+
+    /* Flash Full Refresh E-Ink */
+    @keyframes einkFullFlash {
+      0%   { opacity: 0; background: #141412; }
+      25%  { opacity: 0.9; background: #141412; }
+      55%  { opacity: 0.85; background: #f2f1eb; }
+      100% { opacity: 0; background: transparent; }
+    }
+    .eink-full-flash {
+      animation: einkFullFlash 0.65s ease-in-out forwards;
+    }
+
+    /* Micro-flash Partial Refresh sulla singola cella */
+    @keyframes einkPartialFlash {
+      0%   { filter: invert(0.32); }
+      50%  { filter: invert(0.1); }
+      100% { filter: invert(0); }
+    }
+    .eink-partial-flash {
+      animation: einkPartialFlash 0.16s steps(2, end);
+    }
+
+    /* Griglia 9x9 con tratti Toybox: kHairline 1px, kRule 3px, kFrame 4px (scalati sul viewport) */
+    .sudoku-grid {
+      display: grid;
+      grid-template-columns: repeat(9, minmax(0, 1fr));
+      grid-template-rows: repeat(9, minmax(0, 1fr));
+      border: 3px solid var(--eink-black);
+      background-color: var(--eink-white);
+    }
+
+    .sudoku-cell {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-right: 1px solid var(--eink-black);
+      border-bottom: 1px solid var(--eink-black);
+      cursor: pointer;
+      aspect-ratio: 1 / 1;
+    }
+
+    .sudoku-cell.br-thick { border-right: 2.5px solid var(--eink-black); }
+    .sudoku-cell.bb-thick { border-bottom: 2.5px solid var(--eink-black); }
+    .sudoku-cell.br-none  { border-right: none; }
+    .sudoku-cell.bb-none  { border-bottom: none; }
+
+    /* Cornice selezione (passaggio sopra le celle, kFrame 1-bit) */
+    .sudoku-cell.is-selected {
+      box-shadow: inset 0 0 0 2.5px var(--eink-black), inset 0 0 0 4px var(--eink-white), inset 0 0 0 5px var(--eink-black);
+      z-index: 5;
+    }
+
+    /* Micro-griglia 3x3 per note a matita */
+    .pencil-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      grid-template-rows: repeat(3, 1fr);
+      width: 90%;
+      height: 90%;
+      pointer-events: none;
+    }
+    .pencil-dot {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: clamp(7px, 2.2vw, 10px);
+      line-height: 1;
+      font-weight: 700;
+      color: var(--eink-black);
+    }
+
+    .ghost-layer {
+      pointer-events: none;
+      position: absolute;
+      inset: 0;
+      background-image: radial-gradient(var(--eink-black) 0.5px, transparent 0.5px);
+      background-size: 6px 6px;
+      opacity: 0;
+      z-index: 15;
+    }
+
+    .hw-btn {
+      writing-mode: vertical-rl;
+      text-orientation: mixed;
+      user-select: none;
+      touch-action: manipulation;
+    }
+  </style>
+</head>
+<body class="bg-neutral-100 dark:bg-neutral-900 text-neutral-900 dark:text-neutral-100 antialiased m-0 p-2 sm:p-4">
+  <div class="max-w-md mx-auto space-y-3">
+
+    <!-- Intestazione minima fuori dallo schermo -->
+    <div class="flex items-center justify-between gap-2">
+      <div class="text-xs font-bold">reTerminal Sticky · Sudoku E-Ink 480×800</div>
+      <button id="toggleToolsBtn" type="button" class="px-2.5 py-1 rounded-lg text-xs font-medium bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700">
+        ⚙️ Test
+      </button>
+    </div>
+
+    <!-- Pannello test collassabile (fuori dallo schermo e-ink) -->
+    <div id="toolsPanel" class="hidden p-3 rounded-xl bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 space-y-2.5 text-xs">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <span id="telemetryLine" class="font-mono text-[11px] opacity-75">Partial: 0/12 · Ghost: 0% · SD✓</span>
+        <div class="flex gap-1.5">
+          <button id="fullRefreshBtn" type="button" class="px-2 py-1 rounded border border-neutral-300 dark:border-neutral-600 font-medium">✨ Full Refresh</button>
+          <button id="resetBtn" type="button" class="px-2 py-1 rounded border border-neutral-300 dark:border-neutral-600 font-medium">↺ Reset</button>
+        </div>
+      </div>
+      <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-neutral-200 dark:border-neutral-700">
+        <div class="flex gap-1.5">
+          <button id="diffBtn" type="button" class="px-2 py-1 rounded border border-neutral-300 dark:border-neutral-600 font-medium">Schema: Medio</button>
+          <button id="nightBtn" type="button" class="px-2 py-1 rounded border border-neutral-300 dark:border-neutral-600 font-medium">Notte: OFF</button>
+        </div>
+        <label class="flex items-center gap-1.5 cursor-pointer">
+          <input id="simEinkCheck" type="checkbox" checked />
+          <span>Simula E-Ink</span>
+        </label>
+      </div>
+    </div>
+
+    <!-- Dispositivo simulato reTerminal Sticky + 3 tasti laterali reali (GPIO5, GPIO6, GPIO4) -->
+    <div class="flex items-center justify-center w-full">
+      <div class="flex-1 max-w-[360px] rounded-[22px] p-2.5 sm:p-3 bg-[#232322] shadow-xl border border-neutral-700">
+
+        <!-- SCHERMO E-INK 480×800 ULTRA-PULITO (Toybox Minimal) -->
+        <div id="einkScreen" class="eink-screen rounded-[8px] w-full flex flex-col justify-between p-3 sm:p-3.5">
+          <div id="ghostLayer" class="ghost-layer"></div>
+          <div id="flashLayer" class="pointer-events-none absolute inset-0 z-30 opacity-0"></div>
+
+          <!-- Margine superiore (toccabile per deselezionare) -->
+          <div class="h-3 sm:h-4 shrink-0"></div>
+
+          <!-- 1. CAMPO DI GIOCO 9×9 -->
+          <div id="gridWrap" class="w-full relative">
+            <div id="sudokuGrid" class="sudoku-grid w-full"></div>
+
+            <!-- Overlay Vittoria minimale -->
+            <div id="winOverlay" class="hidden absolute inset-0 z-20 flex flex-col items-center justify-center p-4 text-center" style="background: var(--eink-white); border: 3px solid var(--eink-black);">
+              <div class="text-base font-black mb-2">COMPLETATO</div>
+              <button id="winNewBtn" type="button" class="px-4 py-2 text-xs font-bold border-2" style="background: var(--eink-black); color: var(--eink-white); border-color: var(--eink-black);">
+                NUOVA PARTITA
+              </button>
+            </div>
+          </div>
+
+          <!-- Spazio centrale libero (toccabile per deselezionare) -->
+          <div class="flex-1 min-h-[14px]"></div>
+
+          <!-- 2. UN SOLO TASTO MATITA + 3. TASTIERINO 1–9 + CANCELLA -->
+          <div id="controlsArea" class="space-y-2.5 pb-4">
+            <button id="pencilBtn" type="button" class="w-full py-2 rounded-[6px] border-2 text-xs font-extrabold tracking-wide flex items-center justify-center gap-2" style="border-color: var(--eink-black);">
+              <span id="pencilLabel">✎ MATITA</span>
+            </button>
+
+            <div id="numpad" class="grid grid-cols-5 gap-1.5"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 3 TASTI FISICI REALI SUL BORDO DESTRO -->
+      <div class="flex flex-col gap-2.5 pl-1.5 -ml-0.5">
+        <button id="hwUp" type="button" title="UP (GPIO5): Matita ON/OFF" class="hw-btn py-3.5 px-1.5 rounded-r-md bg-neutral-700 hover:bg-neutral-600 text-neutral-100 text-[10px] font-mono font-bold shadow border border-l-0 border-neutral-600">
+          UP
+        </button>
+        <button id="hwDown" type="button" title="DOWN (GPIO6): Undo" class="hw-btn py-3.5 px-1.5 rounded-r-md bg-neutral-700 hover:bg-neutral-600 text-neutral-100 text-[10px] font-mono font-bold shadow border border-l-0 border-neutral-600">
+          DN
+        </button>
+        <button id="hwPwr" type="button" title="CONFIRM/PWR (GPIO4): Full Refresh" class="hw-btn py-4 px-1.5 rounded-r-md bg-amber-700 hover:bg-amber-600 text-white text-[10px] font-mono font-bold shadow border border-l-0 border-amber-500 mt-3">
+          PWR
+        </button>
+      </div>
+    </div>
+
+    <!-- Legenda dei 3 tasti fisici (solo fuori dallo schermo) -->
+    <div class="flex justify-center gap-4 text-[11px] opacity-75">
+      <span><strong>UP</strong> (GPIO5) Matita</span>
+      <span><strong>DN</strong> (GPIO6) Undo</span>
+      <span><strong>PWR</strong> (GPIO4) Full Refresh</span>
+    </div>
+  </div>
+
+  <script>
+    const SOLUTION = [
+      5,3,4,6,7,8,9,1,2,
+      6,7,2,1,9,5,3,4,8,
+      1,9,8,3,4,2,5,6,7,
+      8,5,9,7,6,1,4,2,3,
+      4,2,6,8,5,3,7,9,1,
+      7,1,3,9,2,4,8,5,6,
+      9,6,1,5,3,7,2,8,4,
+      2,8,7,4,1,9,6,3,5,
+      3,4,5,2,8,6,1,7,9
+    ];
+
+    const PUZZLES = {
+      medio: [
+        5,3,0, 0,7,0, 0,0,0,
+        6,0,0, 1,9,5, 0,0,0,
+        0,9,8, 0,0,0, 0,6,0,
+        8,0,0, 0,6,0, 0,0,3,
+        4,0,0, 8,0,3, 0,0,1,
+        7,0,0, 0,2,0, 0,0,6,
+        0,6,0, 0,0,0, 2,8,0,
+        0,0,0, 4,1,9, 0,0,5,
+        0,0,0, 0,8,0, 0,7,9
+      ],
+      facile: [
+        5,3,4, 0,7,0, 9,1,0,
+        6,7,0, 1,9,5, 3,0,8,
+        1,9,8, 3,0,2, 0,6,7,
+        8,5,0, 7,6,1, 4,2,3,
+        4,2,6, 8,0,3, 7,9,1,
+        7,1,3, 9,2,4, 8,0,6,
+        9,6,0, 5,3,7, 2,8,4,
+        2,8,7, 4,1,9, 0,3,5,
+        3,4,5, 0,8,6, 1,7,9
+      ]
+    };
+
+    const STORAGE_KEY = "reterminal_sticky_sudoku_v2";
+    const REFRESH_THRESHOLD = 12;
+
+    let state = {
+      difficulty: "medio",
+      values: [],
+      notes: [],
+      selectedCell: null, // null | 0..80
+      activeNum: null,    // null | 1..9 | 0 (cancella)
+      pencilMode: false,
+      nightMode: false,
+      simEink: true,
+      partials: 0,
+      ghostPct: 0,
+      won: false,
+      history: []
+    };
+
+    function initPuzzle(diff) {
+      state.difficulty = diff;
+      state.values = [...PUZZLES[diff]];
+      state.notes = Array.from({ length: 81 }, () => []);
+      state.selectedCell = null;
+      state.activeNum = null;
+      state.pencilMode = false;
+      state.won = false;
+      state.history = [];
+      saveInstant();
+    }
+
+    function loadSaved() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return initPuzzle("medio");
+        const saved = JSON.parse(raw);
+        if (saved && Array.isArray(saved.values) && saved.values.length === 81) {
+          state = { ...state, ...saved };
+        } else {
+          initPuzzle("medio");
+        }
+      } catch {
+        initPuzzle("medio");
+      }
+    }
+
+    function saveInstant() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({
+          difficulty: state.difficulty,
+          values: state.values,
+          notes: state.notes,
+          pencilMode: state.pencilMode,
+          nightMode: state.nightMode,
+          simEink: state.simEink,
+          history: state.history.slice(-40)
+        }));
+      } catch {}
+    }
+
+    function isGiven(idx) {
+      return PUZZLES[state.difficulty][idx] !== 0;
+    }
+
+    function triggerRefresh(forceFull = false) {
+      if (forceFull) {
+        state.partials = 0;
+        state.ghostPct = 0;
+        if (state.simEink) {
+          const fl = document.getElementById("flashLayer");
+          fl.classList.remove("eink-full-flash");
+          void fl.offsetWidth;
+          fl.classList.add("eink-full-flash");
+        }
+      } else {
+        state.partials += 1;
+        state.ghostPct = Math.min(24, +(state.ghostPct + 1.2).toFixed(1));
+        if (state.partials >= REFRESH_THRESHOLD) {
+          triggerRefresh(true);
+          return;
+        }
+      }
+      updateTelemetry();
+    }
+
+    function updateTelemetry() {
+      document.getElementById("telemetryLine").textContent =
+        `Partial: ${state.partials}/${REFRESH_THRESHOLD} · Ghost: ${Math.round(state.ghostPct)}% · SD✓`;
+      const gl = document.getElementById("ghostLayer");
+      gl.style.opacity = state.simEink ? (state.ghostPct / 100) * 0.45 : 0;
+    }
+
+    function pushHistory(idx) {
+      state.history.push({
+        idx,
+        prevVal: state.values[idx],
+        prevNotes: [...state.notes[idx]]
+      });
+      if (state.history.length > 50) state.history.shift();
+    }
+
+    function writeToCell(idx, num) {
+      if (idx === null || isGiven(idx) || state.won) return;
+      pushHistory(idx);
+
+      if (num === 0) {
+        state.values[idx] = 0;
+        state.notes[idx] = [];
+      } else if (state.pencilMode) {
+        if (state.values[idx] !== 0) state.values[idx] = 0;
+        const set = new Set(state.notes[idx]);
+        if (set.has(num)) set.delete(num);
+        else set.add(num);
+        state.notes[idx] = Array.from(set).sort((a, b) => a - b);
+      } else {
+        state.values[idx] = state.values[idx] === num ? 0 : num;
+        state.notes[idx] = [];
+      }
+
+      if (state.values.every((v, i) => v === SOLUTION[i])) {
+        state.won = true;
+        state.selectedCell = null;
+        state.activeNum = null;
+        triggerRefresh(true);
+      } else {
+        triggerRefresh(false);
+      }
+
+      saveInstant();
+      render(idx);
+    }
+
+    function handleCellTap(idx, e) {
+      e.stopPropagation();
+      if (state.won) return;
+
+      // Flusso 2: Numero già selezionato (penna, matita o cancella) -> applica subito alla casella
+      if (state.activeNum !== null) {
+        if (!isGiven(idx)) {
+          writeToCell(idx, state.activeNum);
+        }
+        return;
+      }
+
+      // Flusso 1: Nessun numero attivo -> seleziona (o deseleziona se già selezionata) la casella
+      state.selectedCell = state.selectedCell === idx ? null : idx;
+      triggerRefresh(false);
+      render(idx);
+    }
+
+    function handleNumTap(num, e) {
+      e.stopPropagation();
+      if (state.won) return;
+
+      // Flusso 1: Casella già selezionata -> scrivi subito il numero nella casella
+      if (state.selectedCell !== null) {
+        writeToCell(state.selectedCell, num);
+        return;
+      }
+
+      // Flusso 2: Nessuna casella selezionata -> attiva/disattiva questo numero per le caselle successive
+      state.activeNum = state.activeNum === num ? null : num;
+      triggerRefresh(false);
+      render();
+    }
+
+    function togglePencil(e) {
+      if (e) e.stopPropagation();
+      if (state.won) return;
+      state.pencilMode = !state.pencilMode;
+      // Attivando Matita, libera eventuale selezione di singola cella per usare subito Matita -> Numero -> Caselle
+      if (state.pencilMode) {
+        state.selectedCell = null;
+      }
+      triggerRefresh(false);
+      saveInstant();
+      render();
+    }
+
+    function doUndo() {
+      if (state.won || state.history.length === 0) return;
+      const last = state.history.pop();
+      state.values[last.idx] = last.prevVal;
+      state.notes[last.idx] = last.prevNotes;
+      triggerRefresh(false);
+      saveInstant();
+      render(last.idx);
+    }
+
+    function render(flashedIdx = -1) {
+      const screen = document.getElementById("einkScreen");
+      screen.classList.toggle("night-mode", state.nightMode);
+
+      // Griglia 9x9 pulita (zero evidenziazioni di numeri uguali, righe o errori)
+      const gridEl = document.getElementById("sudokuGrid");
+      gridEl.innerHTML = "";
+      for (let i = 0; i < 81; i++) {
+        const r = Math.floor(i / 9), c = i % 9;
+        const cell = document.createElement("div");
+        cell.className = "sudoku-cell";
+        if (c === 2 || c === 5) cell.classList.add("br-thick");
+        if (r === 2 || r === 5) cell.classList.add("bb-thick");
+        if (c === 8) cell.classList.add("br-none");
+        if (r === 8) cell.classList.add("bb-none");
+
+        const given = isGiven(i);
+        // Toybox One Rule: LightGray dither 25% solo sulle celle fisse (non ridipingono mai -> zero ghosting)
+        if (given) cell.classList.add("toybox-dither-25");
+        if (i === state.selectedCell) cell.classList.add("is-selected");
+        if (state.simEink && i === flashedIdx) cell.classList.add("eink-partial-flash");
+
+        const val = state.values[i];
+
+        if (val !== 0) {
+          const span = document.createElement("span");
+          span.textContent = val;
+          span.className = given
+            ? "text-[18px] sm:text-[20px] font-black leading-none px-1 rounded-[2px]"
+            : "text-[18px] sm:text-[20px] font-normal italic leading-none";
+          if (given) span.style.background = "var(--eink-white)";
+          cell.appendChild(span);
+        } else if (state.notes[i].length > 0) {
+          const pg = document.createElement("div");
+          pg.className = "pencil-grid";
+          for (let n = 1; n <= 9; n++) {
+            const d = document.createElement("div");
+            d.className = "pencil-dot";
+            d.textContent = state.notes[i].includes(n) ? n : "";
+            pg.appendChild(d);
+          }
+          cell.appendChild(pg);
+        }
+
+        cell.addEventListener("click", (e) => handleCellTap(i, e));
+        gridEl.appendChild(cell);
+      }
+
+      // Tasto unico Matita
+      const pencilBtn = document.getElementById("pencilBtn");
+      const pencilLabel = document.getElementById("pencilLabel");
+      if (state.pencilMode) {
+        pencilBtn.style.background = "var(--eink-black)";
+        pencilBtn.style.color = "var(--eink-white)";
+        pencilLabel.textContent = "✎ MATITA ATTIVA";
+      } else {
+        pencilBtn.style.background = "var(--eink-white)";
+        pencilBtn.style.color = "var(--eink-black)";
+        pencilLabel.textContent = "✎ MATITA";
+      }
+
+      // Tastierino 1-9 + cancelletto (⌫)
+      const numpad = document.getElementById("numpad");
+      numpad.innerHTML = "";
+      [1, 2, 3, 4, 5, 6, 7, 8, 9, 0].forEach(k => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        const isActive = state.activeNum === k;
+        btn.className = "py-3 sm:py-3.5 rounded-[6px] border-2 text-lg sm:text-xl font-extrabold leading-none flex items-center justify-center";
+        btn.style.borderColor = "var(--eink-black)";
+        btn.style.background = isActive ? "var(--eink-black)" : "var(--eink-white)";
+        btn.style.color = isActive ? "var(--eink-white)" : "var(--eink-black)";
+        btn.textContent = k === 0 ? "⌫" : k;
+        btn.addEventListener("click", (e) => handleNumTap(k, e));
+        numpad.appendChild(btn);
+      });
+
+      document.getElementById("winOverlay").classList.toggle("hidden", !state.won);
+      document.getElementById("diffBtn").textContent = `Schema: ${state.difficulty === "medio" ? "Medio" : "Facile"}`;
+      document.getElementById("nightBtn").textContent = `Notte: ${state.nightMode ? "ON" : "OFF"}`;
+      document.getElementById("simEinkCheck").checked = state.simEink;
+      updateTelemetry();
+    }
+
+    // Toccare fuori dal campo deseleziona sia la casella sia il numero attivo
+    document.getElementById("einkScreen").addEventListener("click", () => {
+      if (state.selectedCell !== null || state.activeNum !== null) {
+        state.selectedCell = null;
+        state.activeNum = null;
+        triggerRefresh(false);
+        render();
+      }
+    });
+
+    document.getElementById("pencilBtn").addEventListener("click", togglePencil);
+    document.getElementById("hwUp").addEventListener("click", togglePencil);
+    document.getElementById("hwDown").addEventListener("click", doUndo);
+    document.getElementById("hwPwr").addEventListener("click", () => triggerRefresh(true));
+
+    // Controlli test fuori dallo schermo
+    document.getElementById("toggleToolsBtn").addEventListener("click", () => {
+      document.getElementById("toolsPanel").classList.toggle("hidden");
+    });
+    document.getElementById("fullRefreshBtn").addEventListener("click", () => triggerRefresh(true));
+    document.getElementById("resetBtn").addEventListener("click", () => {
+      initPuzzle(state.difficulty);
+      triggerRefresh(true);
+      render();
+    });
+    document.getElementById("diffBtn").addEventListener("click", () => {
+      initPuzzle(state.difficulty === "medio" ? "facile" : "medio");
+      triggerRefresh(true);
+      render();
+    });
+    document.getElementById("nightBtn").addEventListener("click", () => {
+      state.nightMode = !state.nightMode;
+      saveInstant();
+      triggerRefresh(true);
+      render();
+    });
+    document.getElementById("simEinkCheck").addEventListener("change", (e) => {
+      state.simEink = e.target.checked;
+      saveInstant();
+      updateTelemetry();
+    });
+    document.getElementById("winNewBtn").addEventListener("click", (e) => {
+      e.stopPropagation();
+      initPuzzle(state.difficulty === "medio" ? "facile" : "medio");
+      triggerRefresh(true);
+      render();
+    });
+
+    loadSaved();
+    render();
+  </script>
+</body>
+</html>
