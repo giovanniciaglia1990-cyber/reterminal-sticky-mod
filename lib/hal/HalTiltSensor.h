@@ -38,6 +38,16 @@ class HalTiltSensor {
 
   mutable unsigned long _lastPollMs = 0;
 
+  // 180° landscape auto-flip state (accelerometer-based, Sticky LSM6DS3TR-C)
+  bool _flipAwake = false;
+  uint8_t _pendingFlipTarget = 255;
+  unsigned long _pendingFlipSinceMs = 0;
+  unsigned long _lastFlipPollMs = 0;
+  unsigned long _lastFlipAtMs = 0;
+  static constexpr unsigned long FLIP_POLL_INTERVAL_MS = 150;
+  static constexpr unsigned long FLIP_HOLD_MS = 1000;
+  static constexpr unsigned long FLIP_COOLDOWN_MS = 1200;
+
   bool readGyro(float& gx, float& gy, float& gz) const;
 
  public:
@@ -55,6 +65,10 @@ class HalTiltSensor {
 
   // Poll the accelerometer and update tilt gesture state.
   void update(const uint8_t mode, const uint8_t orientation, const bool inReader);
+
+  // Poll the accelerometer to flip LANDSCAPE_CW <-> LANDSCAPE_CCW when the device is turned 180°.
+  // Returns true and writes outOrientation only once the flipped posture held steady for FLIP_HOLD_MS.
+  bool updateLandscapeFlip180(bool enabled, bool inReader, uint8_t currentOrientation, uint8_t& outOrientation);
 
   // Returns true once per tilt-forward gesture (next page direction).
   // Consumed on read — subsequent calls return false until next gesture.

@@ -23,7 +23,7 @@ struct ScopedSync {
   ScopedSync& operator=(const ScopedSync&) = delete;
 };
 
-// Stato sync del libro corrente mostrato nella card "Riprendi Lettura".
+// Stato sync del libro corrente mostrato nella card "Riprendi Lettura" e nella status bar.
 // 0 = sconosciuto/nessuno, 1 = sincronizzato (✓ Sync), 2 = in attesa (• In attesa).
 inline std::atomic<int>& bookSyncStateFlag() {
   static std::atomic<int> state{0};
@@ -33,6 +33,37 @@ inline std::atomic<int>& bookSyncStateFlag() {
 inline int bookSyncState() { return bookSyncStateFlag().load(std::memory_order_relaxed); }
 
 inline void setBookSyncState(const int state) { bookSyncStateFlag().store(state, std::memory_order_relaxed); }
+
+// Stato di blocco del touch in Reading Mode (tap centrale su Sticky).
+inline std::atomic<bool>& readerTouchLockedFlag() {
+  static std::atomic<bool> locked{false};
+  return locked;
+}
+
+inline bool readerTouchLocked() { return readerTouchLockedFlag().load(std::memory_order_relaxed); }
+
+inline void setReaderTouchLocked(const bool locked) {
+  readerTouchLockedFlag().store(locked, std::memory_order_relaxed);
+}
+
+// Snapshot leggero salvato da EpubReaderActivity::prepareForSleep() per Auto-Sync Wi-Fi allo spegnimento.
+struct SleepSyncSnapshot {
+  bool valid = false;
+  char epubPath[256] = {};
+  char xpath[128] = {};
+  char chapterTitle[96] = {};
+  float percentage = 0.0f;  // 0.0 .. 1.0
+  uint16_t spineIndex = 0;
+  uint16_t pageNumber = 0;
+  uint16_t totalPages = 1;
+};
+
+inline SleepSyncSnapshot& sleepSyncSnapshot() {
+  static SleepSyncSnapshot snap;
+  return snap;
+}
+
+inline void clearSleepSyncSnapshot() { sleepSyncSnapshot().valid = false; }
 
 // Richiesta di spegnimento manuale proveniente dal Centro di Controllo ("Spegni").
 // Consumata da main.cpp::loop() così enterDeepSleep() viene chiamato fuori da Activity::loop().

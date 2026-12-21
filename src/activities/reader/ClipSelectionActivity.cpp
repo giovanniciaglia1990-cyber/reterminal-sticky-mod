@@ -22,6 +22,19 @@
 #include "components/UITheme.h"
 #include "util/DictionaryRegistry.h"
 #include "util/WordSelectionInput.h"
+#if FREEINK_DEVICE_STICKY
+#include <ArduinoJson.h>
+#include <HalClock.h>
+#include <HalStorage.h>
+
+#include <cctype>
+#include <cstdio>
+#include <ctime>
+
+#include "clippings/ClippingsManager.h"
+#include "fontIds.h"
+#include "util/Dictionary.h"
+#endif
 
 using Input = WordSelectionInput;
 
@@ -488,6 +501,14 @@ void ClipSelectionActivity::loop() {
   RenderLock lock;
   if (actionPopup.handleInput(mappedInput, [this] { requestUpdate(); })) return;
 
+#if FREEINK_DEVICE_STICKY
+  if (!stickyToast.empty() && millis() >= stickyToastUntilMs) {
+    stickyToast.clear();
+    stickyDirtyFullRender = true;
+    requestUpdate();
+  }
+#endif
+
   int touchX = 0;
   int touchY = 0;
   if (ignoreInitialTouch) {
@@ -495,19 +516,46 @@ void ClipSelectionActivity::loop() {
     return;
   }
   if (!touchDragSelecting && mappedInput.wasScreenTapped(touchX, touchY)) {
+#if FREEINK_DEVICE_STICKY
+    if (!stickyPopupBody.empty() && selectionGeometry::contains(stickyPopupRect(), touchX, touchY)) {
+      stickyPopupTitle.clear();
+      stickyPopupBody.clear();
+      stickyDirtyFullRender = true;
+      requestUpdate();
+      return;
+    }
+    if (rangeStart >= 0 && handleStickyBarTap(touchX, touchY)) {
+      return;
+    }
+#endif
     if (rangeStart >= 0) {
+#if !FREEINK_DEVICE_STICKY
       const int action = actionAt(touchX, touchY);
       if (action >= 0) {
         confirmSelection(SELECTION_ACTIONS[firstAction() + action]);
         return;
       }
+#endif
       const int first = std::min(rangeStart, selected);
       const int last = std::max(rangeStart, selected);
       const bool onStart = words[first].pageOffset == currentPageOffset &&
                            selectionGeometry::contains(handleRect(first, true), touchX, touchY);
       const bool onEnd = words[last].pageOffset == currentPageOffset &&
                          selectionGeometry::contains(handleRect(last, false), touchX, touchY);
+#if FREEINK_DEVICE_STICKY
+      if (!onStart && !onEnd) {
+        const int hit = wordAt(touchX, touchY);
+        if (hit >= 0) {
+          selectIndex(hit);
+          stickyPopupTitle.clear();
+          stickyPopupBody.clear();
+          stickyDirtyFullRender = true;
+          requestUpdate();
+        }
+      }
+#else
       if (!onStart && !onEnd && !selectionContains(touchX, touchY)) cancel();
+#endif
     } else {
       const int hit = wordAt(touchX, touchY);
       if (hit < 0) {
@@ -815,7 +863,14 @@ void ClipSelectionActivity::drawSelection() const {
       GUI.drawSelectionHandle(renderer, handleRect(first, true), !words[first].isRtl);
     if (words[last].pageOffset == currentPageOffset)
       GUI.drawSelectionHandle(renderer, handleRect(last, false), words[last].isRtl);
+#if FREEINK_DEVICE_STICKY
+    if (!touchDragSelecting) {
+      drawStickyBar();
+      drawStickyPopup();
+    }
+#else
     if (!touchDragSelecting) GUI.drawSelectionActions(renderer, actionRect(), actionCount(), firstAction());
+#endif
   } else {
     const WordBox& cursor = words[selected];
     renderer.drawRect(cursor.x + offsetX, cursor.y + offset, cursor.width, cursor.height, true);
@@ -827,6 +882,13 @@ void ClipSelectionActivity::render(RenderLock&&) {
     lastRenderedPageOffset = -1;
     return;
   }
+
+#if FREEINK_DEVICE_STICKY
+  if (stickyDirtyFullRender) {
+    stickyDirtyFullRender = false;
+    lastRenderedPageOffset = -1;
+  }
+#endif
 
   if (renderIncremental()) {
     return;
@@ -858,3 +920,360 @@ void ClipSelectionActivity::render(RenderLock&&) {
   lastRenderedRangeStart = rangeStart;
   lastRenderedSelected = selected;
 }
+
+#if FREEINK_DEVICE_STICKY
+namespace {
+std::string toLowerAscii(std::string s) {
+  for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+  return s;
+}
+
+std::string stripSimpleMarkup(const std::string& raw, const size_t maxChars) {
+  std::string out;
+  out.reserve(std::min(raw.size(), maxChars));
+  bool inTag = false;
+  for (size_t i = 0; i < raw.size() && out.size() < maxChars; ++i) {
+    const char c = raw[i];
+    if (c == DICTIONARY_PLAIN_HEADWORD_MARKER) continue;
+    if (c == '<') {
+      inTag = true;
+      continue;
+    }
+    if (c == '>') {
+      inTag = false;
+      if (!out.empty() && out.back() != ' ' && out.back() != '\n') out.push_back(' ');
+      continue;
+    }
+    if (!inTag) {
+      if (c == '\r') continue;
+      if (c == '\n' || c == ' ') {
+        if (!out.empty() && out.back() != ' ') out.push_back(' ');
+      } else {
+        out.push_back(c);
+      }
+    }
+  }
+  return out;
+}
+
+std::string pickStickyDictionary(const bool englishToItalian) {
+  std::vector<DictionaryEntry> entries;
+  DictionaryRegistry::discover(entries);
+  std::string fallback;
+  for (const auto& entry : entries) {
+    const std::string lower = toLowerAscii(entry.name);
+    const bool hasIt = (lower.find("ita") != std::string::npos) || (lower.find("it-") != std::string::npos) ||
+                       (lower.find("-it") != std::string::npos) || (lower.find("_it") != std::string::npos) ||
+                       (lower.find("it_") != std::string::npos) || (lower == "it");
+    const bool hasEn = (lower.find("eng") != std::string::npos) || (lower.find("en-") != std::string::npos) ||
+                       (lower.find("-en") != std::string::npos) || (lower.find("_en") != std::string::npos) ||
+                       (lower.find("en_") != std::string::npos) || (lower == "en");
+    if (englishToItalian && hasEn && hasIt) return entry.name;
+    if (!englishToItalian && hasIt && !hasEn) return entry.name;
+    if (fallback.empty()) fallback = entry.name;
+  }
+  if (SETTINGS.dictionaryName[0] != '\0') return SETTINGS.dictionaryName;
+  return fallback;
+}
+}  // namespace
+
+Rect ClipSelectionActivity::stickyBarRect() const {
+  return {0, renderer.getScreenHeight() - kStickyBarHeight, renderer.getScreenWidth(), kStickyBarHeight};
+}
+
+Rect ClipSelectionActivity::stickyPinRect(const int index) const {
+  const Rect bar = stickyBarRect();
+  const int pad = 8;
+  const int gap = 6;
+  const int y = bar.y + 8;
+  const int h = 40;
+  // 5 generous touch buttons along top row: SX-, SX+, DX-, DX+, Chiudi
+  const int totalW = bar.width - 2 * pad - 4 * gap;
+  const int closeW = totalW / 5 + 12;
+  const int pinW = (totalW - closeW) / 4;
+  if (index < 4) return {bar.x + pad + index * (pinW + gap), y, pinW, h};
+  return {bar.x + pad + 4 * (pinW + gap), y, bar.width - 2 * pad - 4 * (pinW + gap), h};
+}
+
+Rect ClipSelectionActivity::stickyActionRect(const int index) const {
+  const Rect bar = stickyBarRect();
+  const int pad = 8;
+  const int gap = 8;
+  const int y = bar.y + 54;
+  const int h = 44;
+  const int btnW = (bar.width - 2 * pad - 3 * gap) / 4;
+  return {bar.x + pad + index * (btnW + gap), y, btnW, h};
+}
+
+Rect ClipSelectionActivity::stickyPopupRect() const {
+  const Rect bar = stickyBarRect();
+  const int pad = 20;
+  const int w = renderer.getScreenWidth() - 2 * pad;
+  const int h = 132;
+  return {pad, bar.y - h - 10, w, h};
+}
+
+bool ClipSelectionActivity::isRangeFullyHighlighted(const int first, const int last) const {
+  if (!CLIPPINGS.hasClippings() || first < 0 || last < first || last >= static_cast<int>(wordCount)) return false;
+  for (int i = first; i <= last; ++i) {
+    const auto& w = words[i];
+    const uint16_t absPage = static_cast<uint16_t>(bookCtx.basePageNumber + w.pageOffset);
+    bool covered = false;
+    for (size_t c = 0; c < CLIPPINGS.clippingCount(); ++c) {
+      const auto* clip = CLIPPINGS.clippingAt(c);
+      if (clip && clippingContainsWord(*clip, bookCtx.spineIndex, absPage, bookCtx.pageCount, bookCtx.layoutSignature,
+                                       w.pageWordIndex, w.startOffset, w.endOffset)) {
+        covered = true;
+        break;
+      }
+    }
+    if (!covered) return false;
+  }
+  return true;
+}
+
+void ClipSelectionActivity::adjustPin(const bool isStart, const int delta) {
+  if (rangeStart < 0 || wordCount == 0) return;
+  int first = std::min(rangeStart, selected);
+  int last = std::max(rangeStart, selected);
+  const int maxIdx = static_cast<int>(wordCount) - 1;
+  if (isStart) {
+    first = std::max(0, std::min(last, first + delta));
+    rangeStart = last;
+    selected = first;
+  } else {
+    last = std::max(first, std::min(maxIdx, last + delta));
+    rangeStart = first;
+    selected = last;
+  }
+  if (words[selected].pageOffset != currentPageOffset) {
+    currentPageOffset = words[selected].pageOffset;
+  }
+  stickyPopupTitle.clear();
+  stickyPopupBody.clear();
+  stickyDirtyFullRender = true;
+  requestUpdate();
+}
+
+void ClipSelectionActivity::stickySetToast(const char* msg) {
+  stickyToast = msg ? msg : "";
+  stickyToastUntilMs = millis() + 1800UL;
+  stickyDirtyFullRender = true;
+  requestUpdate();
+}
+
+void ClipSelectionActivity::stickyToggleHighlight() {
+  const int first = std::min(rangeStart, selected);
+  const int last = std::max(rangeStart, selected);
+  if (first < 0 || last >= static_cast<int>(wordCount)) return;
+
+  if (isRangeFullyHighlighted(first, last)) {
+    bool removedAny = false;
+    // Iterate backwards so removeClippingAt() never shifts remaining indices.
+    for (int c = static_cast<int>(CLIPPINGS.clippingCount()) - 1; c >= 0; --c) {
+      const auto* clip = CLIPPINGS.clippingAt(static_cast<size_t>(c));
+      if (!clip) continue;
+      bool overlaps = false;
+      for (int i = first; i <= last; ++i) {
+        const auto& w = words[i];
+        const uint16_t absPage = static_cast<uint16_t>(bookCtx.basePageNumber + w.pageOffset);
+        if (clippingContainsWord(*clip, bookCtx.spineIndex, absPage, bookCtx.pageCount, bookCtx.layoutSignature,
+                                 w.pageWordIndex, w.startOffset, w.endOffset)) {
+          overlaps = true;
+          break;
+        }
+      }
+      if (overlaps) {
+        CLIPPINGS.removeClippingAt(static_cast<size_t>(c));
+        removedAny = true;
+      }
+    }
+    if (removedAny) {
+      CLIPPINGS.saveToFile();
+      stickySetToast("Sottolineatura rimossa");
+    } else {
+      stickySetToast("Nessuna sottolineatura");
+    }
+    return;
+  }
+
+  std::string text;
+  if (!buildSelectedText(first, last, text) || text.empty()) {
+    stickySetToast("Selezione vuota");
+    return;
+  }
+  const uint16_t startPage = static_cast<uint16_t>(bookCtx.basePageNumber + words[first].pageOffset);
+  const uint16_t endPage = static_cast<uint16_t>(bookCtx.basePageNumber + words[last].pageOffset);
+  const auto res = CLIPPINGS.addClipping(bookCtx.spineIndex, startPage, endPage, bookCtx.pageCount,
+                                         words[first].pageWordIndex, words[last].pageWordIndex,
+                                         static_cast<uint16_t>(last - first + 1), bookCtx.chapterTitle.c_str(),
+                                         UINT16_MAX, text, bookCtx.layoutSignature, words[first].startOffset,
+                                         words[last].endOffset);
+  if (res == ClippingStore::AddResult::Added) {
+    ClippingsManager::saveClipping(bookCtx.bookTitle, bookCtx.author, bookCtx.chapterTitle, startPage + 1, text);
+    stickySetToast("Sottolineato");
+  } else if (res == ClippingStore::AddResult::LimitReached) {
+    stickySetToast("Limite evidenziazioni");
+  } else {
+    stickySetToast("Errore salvataggio");
+  }
+}
+
+void ClipSelectionActivity::stickyLookupDictionary(const bool englishToItalian) {
+  const int first = std::min(rangeStart, selected);
+  const int last = std::max(rangeStart, selected);
+  std::string text;
+  if (!buildSelectedText(first, last, text) || text.empty()) return;
+
+  if (englishToItalian && first != last) {
+    stickyPopupTitle = "Traduci EN->IT";
+    stickyPopupBody = "Per una frase intera usa il tasto Gemini (salvato in coda offline).";
+    stickyDirtyFullRender = true;
+    requestUpdate();
+    return;
+  }
+
+  const std::string dictFolder = pickStickyDictionary(englishToItalian);
+  if (dictFolder.empty()) {
+    stickyPopupTitle = englishToItalian ? "Dizionario EN->IT" : "Dizionario IT";
+    stickyPopupBody = "Nessun dizionario StarDict trovato in /dictionaries/ su MicroSD.";
+    stickyDirtyFullRender = true;
+    requestUpdate();
+    return;
+  }
+
+  auto dict = std::make_unique<Dictionary>();
+  if (!dict || !dict->open(dictFolder.c_str())) {
+    stickyPopupTitle = dictFolder;
+    stickyPopupBody = "Impossibile aprire il dizionario selezionato.";
+    stickyDirtyFullRender = true;
+    requestUpdate();
+    return;
+  }
+  if (dict->needsIndex()) {
+    dict->buildIndex();
+  }
+  std::string def;
+  std::string headword;
+  Dictionary::LookupResult lres = Dictionary::LookupResult::NotFound;
+  if (dict->lookup(text.c_str(), def, headword, &lres)) {
+    stickyPopupTitle = headword.empty() ? text : headword;
+    stickyPopupBody = stripSimpleMarkup(def, 260);
+  } else {
+    stickyPopupTitle = englishToItalian ? "Traduci EN->IT" : "Dizionario IT";
+    stickyPopupBody =
+        (lres == Dictionary::LookupResult::LowMemory) ? "Memoria insufficiente." : "Voce non trovata nel dizionario.";
+  }
+  stickyDirtyFullRender = true;
+  requestUpdate();
+}
+
+void ClipSelectionActivity::stickyQueueGemini() {
+  const int first = std::min(rangeStart, selected);
+  const int last = std::max(rangeStart, selected);
+  std::string text;
+  if (!buildSelectedText(first, last, text) || text.empty()) return;
+
+  JsonDocument doc;
+  doc["book"] = bookCtx.bookTitle;
+  doc["author"] = bookCtx.author;
+  doc["chapter"] = bookCtx.chapterTitle;
+  doc["page"] = bookCtx.basePageNumber + words[first].pageOffset + 1;
+  doc["text"] = text;
+  struct tm tmNow{};
+  if (halClock.isAvailable() && halClock.localTime(tmNow)) {
+    char tsBuf[24];
+    snprintf(tsBuf, sizeof(tsBuf), "%04d-%02d-%02d %02d:%02d", tmNow.tm_year + 1900, tmNow.tm_mon + 1, tmNow.tm_mday,
+             tmNow.tm_hour, tmNow.tm_min);
+    doc["ts"] = tsBuf;
+  }
+
+  std::string line;
+  serializeJson(doc, line);
+  line.push_back('\n');
+
+  HalFile f;
+  if (Storage.openFileForAppend("GEM", "/gemini_queue.jsonl", f)) {
+    f.write(reinterpret_cast<const uint8_t*>(line.data()), line.size());
+    f.flush();
+    stickySetToast("Salvato per Gemini");
+  } else {
+    stickySetToast("Errore coda Gemini");
+  }
+}
+
+bool ClipSelectionActivity::handleStickyBarTap(const int x, const int y) {
+  if (!selectionGeometry::contains(stickyBarRect(), x, y)) return false;
+
+  for (int i = 0; i < 5; ++i) {
+    if (!selectionGeometry::contains(stickyPinRect(i), x, y)) continue;
+    if (i == 0) adjustPin(true, -1);
+    else if (i == 1) adjustPin(true, +1);
+    else if (i == 2) adjustPin(false, -1);
+    else if (i == 3) adjustPin(false, +1);
+    else cancel();
+    return true;
+  }
+
+  for (int i = 0; i < 4; ++i) {
+    if (!selectionGeometry::contains(stickyActionRect(i), x, y)) continue;
+    if (i == 0) stickyToggleHighlight();
+    else if (i == 1) stickyLookupDictionary(false);
+    else if (i == 2) stickyLookupDictionary(true);
+    else stickyQueueGemini();
+    return true;
+  }
+  return true;  // swallow stray taps inside the bar
+}
+
+void ClipSelectionActivity::drawStickyBar() const {
+  const Rect bar = stickyBarRect();
+  renderer.fillRect(bar.x, bar.y, bar.width, bar.height, false);
+  renderer.fillRect(bar.x, bar.y, bar.width, 2, true);
+
+  const int smallFont = uiScaleSpec().smallFontId;
+  const char* pinLabels[5] = {"SX -1", "SX +1", "DX -1", "DX +1", "Chiudi"};
+  for (int i = 0; i < 5; ++i) {
+    const Rect r = stickyPinRect(i);
+    renderer.fillRoundedRect(r.x, r.y, r.width, r.height, 4, Color::White);
+    renderer.drawRoundedRect(r.x, r.y, r.width, r.height, 2, 4, true);
+    UITheme::drawCenteredWrappedText(renderer, r, smallFont, pinLabels[i], 1, true, EpdFontFamily::BOLD,
+                                     UITheme::TextVerticalAlignment::CENTER);
+  }
+
+  const int first = std::min(rangeStart, selected);
+  const int last = std::max(rangeStart, selected);
+  const bool alreadyHighlighted = isRangeFullyHighlighted(first, last);
+  const char* actionLabels[4] = {alreadyHighlighted ? "Rimuovi" : "Sottolinea", "Diz. IT", "EN->IT", "Gemini"};
+  for (int i = 0; i < 4; ++i) {
+    const Rect r = stickyActionRect(i);
+    const bool invert = (i == 0 && alreadyHighlighted);
+    renderer.fillRoundedRect(r.x, r.y, r.width, r.height, 4, invert ? Color::Black : Color::White);
+    renderer.drawRoundedRect(r.x, r.y, r.width, r.height, 2, 4, true);
+    UITheme::drawCenteredWrappedText(renderer, r, smallFont, actionLabels[i], 1, !invert, EpdFontFamily::BOLD,
+                                     UITheme::TextVerticalAlignment::CENTER);
+  }
+
+  if (!stickyToast.empty()) {
+    const Rect barTop = {bar.width / 2 - 140, 12, 280, 38};
+    renderer.fillRoundedRect(barTop.x, barTop.y, barTop.width, barTop.height, 4, Color::Black);
+    UITheme::drawCenteredWrappedText(renderer, barTop, smallFont, stickyToast.c_str(), 1, false, EpdFontFamily::BOLD,
+                                     UITheme::TextVerticalAlignment::CENTER);
+  }
+}
+
+void ClipSelectionActivity::drawStickyPopup() const {
+  if (stickyPopupBody.empty()) return;
+  const Rect r = stickyPopupRect();
+  renderer.fillRoundedRect(r.x, r.y, r.width, r.height, 6, Color::White);
+  renderer.drawRoundedRect(r.x, r.y, r.width, r.height, 2, 6, true);
+  const int smallFont = uiScaleSpec().smallFontId;
+  renderer.drawText(smallFont, r.x + 12, r.y + 8, stickyPopupTitle.c_str(), true, EpdFontFamily::BOLD);
+  renderer.drawText(UI_10_FONT_ID, r.x + r.width - 28, r.y + 10, "X", true, EpdFontFamily::BOLD);
+  renderer.drawLine(r.x + 10, r.y + 34, r.x + r.width - 10, r.y + 34, true);
+  const Rect bodyRect = {r.x + 12, r.y + 40, r.width - 24, r.height - 46};
+  UITheme::drawCenteredWrappedText(renderer, bodyRect, UI_10_FONT_ID, stickyPopupBody.c_str(), 4, true,
+                                   EpdFontFamily::REGULAR, UITheme::TextVerticalAlignment::TOP);
+}
+#endif
+

@@ -2,7 +2,7 @@
 
 - **Progetto:** `reterminal-sticky-mod` (fork di CrossPlay `ma-r-s/crossplay`, branch `xteink`)
 - **Modulo:** Chat 1 — E-Reader & Sync
-- **Stato:** Definitiva (UX validata su prototipo `my_mod/prototypes/ereader-ux.html`)
+- **Stato:** Implementata su `xteink` (UX validata su prototipo `my_mod/prototypes/ereader-ux.html`)
 - **Target Hardware:** Seeed Studio reTerminal Sticky (`[env:sticky]` in `platformio.ini`, ESP32-S3, 32 MB Flash, 8 MB Octal PSRAM, schermo E-Ink 3,97" **800×480 @ 235 PPI** 4 grigi, NO frontlight, controller **SSD1677/SSD2677**, touch **GT911**, IMU **LSM6DS3TR-C**, batteria 750 mAh, Wi-Fi 2.4 GHz).
 - **Riferimenti:** `my_mod/README.md` (Costituzione UX), `USER_GUIDE.md`.
 

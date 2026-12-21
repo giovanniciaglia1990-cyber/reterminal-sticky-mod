@@ -73,10 +73,11 @@ void HalTiltSensor::update(const uint8_t mode, const uint8_t orientation, const 
   }
 
   // State machine: wake up or sleep based on the enabled flag
-  if ((mode != CrossPointTiltPageTurn::TILT_OFF) && !_isAwake) {
+  const bool needWake = (mode != CrossPointTiltPageTurn::TILT_OFF) || _flipAwake;
+  if (needWake && !_isAwake) {
     _isAwake = wake();
     return;
-  } else if ((mode == CrossPointTiltPageTurn::TILT_OFF) && _isAwake) {
+  } else if (!needWake && _isAwake) {
     _isAwake = !deepSleep();
     return;
   }
@@ -146,6 +147,72 @@ void HalTiltSensor::update(const uint8_t mode, const uint8_t orientation, const 
       }
     }
   }
+}
+
+bool HalTiltSensor::updateLandscapeFlip180(const bool enabled, const bool inReader, const uint8_t currentOrientation,
+                                           uint8_t& outOrientation) {
+  if (!_available) return false;
+  const bool inLandscape = (currentOrientation == CrossPointOrientation::LANDSCAPE_CW ||
+                            currentOrientation == CrossPointOrientation::LANDSCAPE_CCW);
+  const bool shouldRun = enabled && inReader && inLandscape;
+  if (!shouldRun) {
+    _pendingFlipTarget = 255;
+    _flipAwake = false;
+    return false;
+  }
+  _flipAwake = true;
+  if (!_isAwake) {
+    _isAwake = wake();
+    return false;
+  }
+
+  const unsigned long now = millis();
+  if ((now - _wakeMs) < WAKE_STABILIZE_MS || (now - _lastFlipAtMs) < FLIP_COOLDOWN_MS) {
+    return false;
+  }
+  if ((now - _lastFlipPollMs) < FLIP_POLL_INTERVAL_MS) {
+    return false;
+  }
+  _lastFlipPollMs = now;
+
+  Imu::Sample sample{};
+  if (!_sdkImu.read(sample)) return false;
+
+  // Ignore flat / lying-on-table / reading-flat-in-bed posture so the screen never jitters.
+  if (fabsf(sample.az) > 0.85f) {
+    _pendingFlipTarget = 255;
+    return false;
+  }
+
+  // On Sticky (imuSwapXY=true), determine the dominant horizontal gravity component (ax vs ay)
+  // and flip between LANDSCAPE_CW and LANDSCAPE_CCW when gravity clearly points to the opposite side.
+  const float grav = (fabsf(sample.ax) >= fabsf(sample.ay)) ? sample.ax : sample.ay;
+  if (fabsf(grav) < 0.55f) {
+    _pendingFlipTarget = 255;
+    return false;
+  }
+
+  const uint8_t desired =
+      (grav > 0.0f) ? CrossPointOrientation::LANDSCAPE_CW : CrossPointOrientation::LANDSCAPE_CCW;
+  if (desired == currentOrientation) {
+    _pendingFlipTarget = 255;
+    return false;
+  }
+
+  if (_pendingFlipTarget != desired) {
+    _pendingFlipTarget = desired;
+    _pendingFlipSinceMs = now;
+    return false;
+  }
+  if ((now - _pendingFlipSinceMs) < FLIP_HOLD_MS) {
+    return false;
+  }
+
+  _pendingFlipTarget = 255;
+  _lastFlipAtMs = now;
+  outOrientation = desired;
+  LOG_INF("IMU", "Landscape auto-flip 180 -> %u (grav=%.2fg)", desired, grav);
+  return true;
 }
 
 bool HalTiltSensor::wasTiltedForward() {

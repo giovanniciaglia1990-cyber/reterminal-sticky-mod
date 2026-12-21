@@ -38,6 +38,8 @@
 #include "DevMode.h"
 #include "DevSerialBridge.h"
 #include "KOReaderCredentialStore.h"
+#include "KOReaderDocumentId.h"
+#include "KOReaderSyncClient.h"
 #include "LcpPassphraseStore.h"
 #include "MappedInputManager.h"
 #include "OpdsServerStore.h"
@@ -647,13 +649,59 @@ void enterDeepSleep(bool fromTimeout = false, bool unattended = false) {
     APP_STATE.showBootScreen = false;
     APP_STATE.saveToFile();
 
-    // Auto-Sync Wi-Fi rapido allo spegnimento manuale da lettura (core-system.md):
-    // timeout max 4.5s, interruzione silenziosa se offline o senza credenziali.
-    if (!fromTimeout && fromReader && SETTINGS.autoSyncOnSleep && KOREADER_STORE.hasCredentials() &&
-        WiFi.getMode() != WIFI_MODE_NULL && WiFi.status() == WL_CONNECTED) {
-      core_status::ScopedSync syncGuard;
-      trustedtime::startSync();
-      pluginevents::drain(&renderer);
+    // Auto-Sync Wi-Fi rapido allo spegnimento manuale da lettura (ereader-sync.md / core-system.md):
+    // timeout max 4.5s verso l'ultimo SSID 2.4 GHz noto, interruzione silenziosa se fuori casa.
+    if (!fromTimeout && fromReader && SETTINGS.autoSyncOnSleep && KOREADER_STORE.hasCredentials()) {
+      auto& snap = core_status::sleepSyncSnapshot();
+      bool startedRadio = false;
+      bool connected = (WiFi.getMode() != WIFI_MODE_NULL && WiFi.status() == WL_CONNECTED);
+      if (!connected) {
+        const std::string lastSsid = WIFI_STORE.getLastConnectedSsid();
+        if (!lastSsid.empty()) {
+          if (const auto cred = WIFI_STORE.findCredential(lastSsid)) {
+            WiFi.mode(WIFI_STA);
+            WiFi.begin(cred->ssid.c_str(), cred->password.c_str());
+            startedRadio = true;
+            const unsigned long startMs = millis();
+            while (WiFi.status() != WL_CONNECTED && (millis() - startMs) < 4500UL) {
+              delay(100);
+            }
+            connected = (WiFi.status() == WL_CONNECTED);
+          }
+        }
+      }
+      if (connected) {
+        core_status::ScopedSync syncGuard;
+        if (snap.valid) {
+          const std::string docHash = KOReaderDocumentId::calculate(snap.epubPath);
+          if (!docHash.empty()) {
+            KOReaderProgress progress;
+            progress.document = docHash;
+            progress.progress = snap.xpath;
+            progress.percentage = snap.percentage;
+            if (KOREADER_STORE.supportsRichProgress()) {
+              KOReaderRichPosition pos;
+              const float pct = snap.percentage < 0.0f ? 0.0f : (snap.percentage > 1.0f ? 1.0f : snap.percentage);
+              pos.pctQ = static_cast<uint32_t>(pct * 1000000.0f + 0.5f);
+              pos.spineIndex = snap.spineIndex;
+              pos.pageNumber = snap.pageNumber;
+              pos.totalPages = snap.totalPages > 0 ? snap.totalPages : 1;
+              pos.xpath = snap.xpath;
+              progress.position = std::move(pos);
+            }
+            if (KOReaderSyncClient::updateProgress(progress) == KOReaderSyncClient::OK) {
+              core_status::setBookSyncState(1);
+            }
+          }
+        }
+        trustedtime::startSync();
+        pluginevents::drain(&renderer);
+      }
+      core_status::clearSleepSyncSnapshot();
+      if (startedRadio && !devmode::holdsRadio()) {
+        WiFi.disconnect(true);
+        esp_wifi_stop();
+      }
     }
 
     // Before goToSleep() replaces the activity: after it, the thing on screen is
@@ -1380,6 +1428,16 @@ void loop() {
   // After the exclusive-storage return: it saves settings to the SD card.
   handleSlideSwitch();
   halTiltSensor.update(SETTINGS.tiltPageTurn, SETTINGS.orientation, activityManager.isReaderActivity());
+#if FREEINK_DEVICE_STICKY
+  {
+    uint8_t nextOrient = SETTINGS.orientation;
+    if (halTiltSensor.updateLandscapeFlip180(SETTINGS.imuAutoRotate != 0, activityManager.isReaderActivity(),
+                                             SETTINGS.orientation, nextOrient)) {
+      SETTINGS.orientation = nextOrient;
+      SETTINGS.saveToFile();
+    }
+  }
+#endif
 
   // Under the render lock, so a step never overlaps the themes' gauge reads.
   static bool gaugeCapacityPending = true;

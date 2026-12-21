@@ -12,6 +12,7 @@
 #include "HapticFeedback.h"
 #include "MappedInputManager.h"
 #include "activities/ActivityManager.h"
+#include "util/CoreStatus.h"
 
 namespace ReaderUtils {
 
@@ -137,8 +138,27 @@ inline TouchPageTurn detectTouchPageTurn(const GfxRenderer& renderer, const Mapp
   }
 
   // Give the whole page to the sole tap-enabled direction. When both accept
-  // taps, split at the left third. RTL books and Inverted Tap each reverse
+  // taps, split at the left third (or 25%/50%/25% on Sticky where the center
+  // 50% toggles Reader Touch Lock). RTL books and Inverted Tap each reverse
   // the shared zones.
+#if FREEINK_DEVICE_STICKY
+  if (core_status::readerTouchLocked()) {
+    return result;
+  }
+  const bool inverted = (SETTINGS.pageTurnGesture == CrossPointSettings::INVERTED_TAP ||
+                         SETTINGS.previousPageGesture == CrossPointSettings::INVERTED_TAP) != rtlBook;
+  const int leftEdge = width / 4;
+  const int rightEdge = width - leftEdge;
+  const bool inSideZone = (x < leftEdge) || (x >= rightEdge);
+  if (!inSideZone) {
+    return result;
+  }
+  const bool nextZone = inverted ? (x < leftEdge) : (x >= rightEdge);
+  result.next = nextTaps && (!prevTaps || nextZone);
+  result.prev = prevTaps && (!nextTaps || !nextZone);
+  result.heldMs = gpio.lastTouchHeldMs();
+  return result;
+#else
   const bool inverted = (SETTINGS.pageTurnGesture == CrossPointSettings::INVERTED_TAP ||
                          SETTINGS.previousPageGesture == CrossPointSettings::INVERTED_TAP) != rtlBook;
   const bool nextZone = inverted ? x < (width * 2) / 3 : x >= width / 3;
@@ -146,13 +166,11 @@ inline TouchPageTurn detectTouchPageTurn(const GfxRenderer& renderer, const Mapp
   result.prev = prevTaps && (!nextTaps || !nextZone);
   result.heldMs = gpio.lastTouchHeldMs();
   return result;
+#endif
 }
 
-// Tap in the center third of the screen: the tap path into the reader menu on
-// every touch board. Reader pages reserve this rectangle for the menu,
-// so it stays free in tap mode. The Off/Swipe Up
-// alternatives are only surfaced on home-key boards (SettingsList), where the
-// menu stays reachable through the key's long-press function.
+// Tap in the center third of the screen (center 50% on Sticky where it toggles
+// Reader Touch Lock): the tap path into the reader menu on every other touch board.
 inline bool isTouchMenuTap(const GfxRenderer& renderer, const MappedInputManager& input) {
   if (!input.hasTouch()) return false;
   if (SETTINGS.showReaderMenu != CrossPointSettings::READER_MENU_TAP) return false;
@@ -160,10 +178,15 @@ inline bool isTouchMenuTap(const GfxRenderer& renderer, const MappedInputManager
   int y = 0;
   if (!input.wasScreenTapped(x, y)) return false;
   const int width = renderer.getScreenWidth();
+#if FREEINK_DEVICE_STICKY
+  const int zoneWidth = width / 4;
+  return x >= zoneWidth && x < width - zoneWidth;
+#else
   const int height = renderer.getScreenHeight();
   const int zoneWidth = width / 3;
   const int zoneHeight = height / 3;
   return x >= zoneWidth && x < width - zoneWidth && y >= zoneHeight && y < height - zoneHeight;
+#endif
 }
 
 // Reader menu opens on the menu edge-swipe or a center-third tap. Home-key

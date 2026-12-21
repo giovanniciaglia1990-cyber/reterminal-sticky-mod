@@ -15,6 +15,7 @@
 #include <string>
 
 #include "I18n.h"
+#include "KOReaderCredentialStore.h"
 #include "RecentBooksStore.h"
 #include "clippings/SelectionGeometry.h"
 #include "components/HeaderBackTapTarget.h"
@@ -27,6 +28,7 @@
 #include "components/icons/cover.h"
 #include "components/icons/headerIcons.h"
 #include "fontIds.h"
+#include "util/CoreStatus.h"
 
 void BaseTheme::setCheckboxRow(freeink::ui::ListItem& item, const bool checked) {
   item.value = nullptr;
@@ -902,9 +904,17 @@ void BaseTheme::drawStatusBar(GfxRenderer& renderer, const float bookProgress, c
     const bool showEstimate = pageCountEstimated && sb.showChapterPageCount;
 
     if (sb.showBookProgressPercent && sb.showChapterPageCount) {
+#if FREEINK_DEVICE_STICKY
+      snprintf(progressStr, sizeof(progressStr), "%d/%d  %.1f%%", currentPage, pageCount, bookProgress);
+#else
       snprintf(progressStr, sizeof(progressStr), "%d/%d  %.0f%%", currentPage, pageCount, bookProgress);
+#endif
     } else if (sb.showBookProgressPercent) {
+#if FREEINK_DEVICE_STICKY
+      snprintf(progressStr, sizeof(progressStr), "%.1f%%", bookProgress);
+#else
       snprintf(progressStr, sizeof(progressStr), "%.0f%%", bookProgress);
+#endif
     } else {
       snprintf(progressStr, sizeof(progressStr), "%d/%d", currentPage, pageCount);
     }
@@ -921,6 +931,32 @@ void BaseTheme::drawStatusBar(GfxRenderer& renderer, const float bookProgress, c
     renderer.drawText(SMALL_FONT_ID, progressX + estimateWidth + estimateSpacing, textY, progressStr);
 
     rightClusterWidth += estimateWidth + estimateSpacing + progressTextWidth;
+  }
+
+  // Micro-indicatore Sync (visibile SOLO se le credenziali CrossPoint Sync sono configurate)
+  if (showStatusBarTextLane && KOREADER_STORE.hasCredentials()) {
+    const int syncState = core_status::bookSyncState();
+    if (syncState == 1 || syncState == 2) {
+      const char* syncLabel = syncState == 1 ? "Sync" : "Attesa";
+      const int labelW = renderer.getTextWidth(UI_10_FONT_ID, syncLabel);
+      const int glyphW = 10;
+      const int chipGap = 10;
+      const int chipW = glyphW + 3 + labelW;
+      const int chipX = rightClusterX - rightClusterWidth - chipGap - chipW;
+      const int lineH = renderer.getLineHeight(SMALL_FONT_ID);
+      const int midY = textY + lineH / 2;
+      if (syncState == 1) {
+        // Piccola spunta vettoriale (niente rischi di glifi mancanti nel font)
+        renderer.drawLine(chipX, midY, chipX + 3, midY + 3, true);
+        renderer.drawLine(chipX + 3, midY + 3, chipX + 8, midY - 3, true);
+      } else {
+        // Piccolo pallino quadrato pieno = modifiche locali in attesa
+        renderer.fillRect(chipX + 2, midY - 2, 5, 5, true);
+      }
+      const int labelY = textY + (lineH - renderer.getLineHeight(UI_10_FONT_ID)) / 2;
+      renderer.drawText(UI_10_FONT_ID, chipX + glyphW + 3, labelY, syncLabel);
+      rightClusterWidth += chipGap + chipW;
+    }
   }
 
   // Draw Progress Bar
@@ -1003,6 +1039,26 @@ void BaseTheme::drawStatusBar(GfxRenderer& renderer, const float bookProgress, c
     const int bookmarkY = textY + 5;
     drawBookmarkStatusIcon(renderer, bookmarkX, bookmarkY);
     leftClusterWidth += bookmarkStatusIconWidth + bookmarkGap;
+  }
+
+  // Badge compatto di blocco touch in Reading Mode (tap centrale su Sticky)
+  if (showStatusBarTextLane && core_status::readerTouchLocked()) {
+    const char* lockLabel = "BLOCCO";
+    const int lockGap = leftClusterWidth > 0 ? 10 : 0;
+    const int labelW = renderer.getTextWidth(UI_10_FONT_ID, lockLabel);
+    const int lineH = renderer.getLineHeight(SMALL_FONT_ID);
+    const int lockH = renderer.getLineHeight(UI_10_FONT_ID) + 4;
+    const int lockW = 10 + 4 + labelW + 8;  // icona lucchetto + testo + padding
+    const int lockX = leftClusterX + leftClusterWidth + lockGap;
+    const int lockY = textY + (lineH - lockH) / 2;
+    renderer.fillRoundedRect(lockX, lockY, lockW, lockH, 3, Color::Black);
+    // Piccolo lucchetto vettoriale bianco
+    const int lx = lockX + 5;
+    const int ly = lockY + (lockH - 9) / 2;
+    renderer.drawRect(lx + 1, ly, 5, 4, false);
+    renderer.fillRect(lx, ly + 4, 7, 5, false);
+    renderer.drawText(UI_10_FONT_ID, lx + 10, lockY + 2, lockLabel, false);
+    leftClusterWidth += lockGap + lockW;
   }
 
   // Draw Title

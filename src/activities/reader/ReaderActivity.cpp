@@ -14,11 +14,13 @@
 #include "CrossPointSettings.h"
 #include "CrossPointState.h"
 #include "EpubReaderActivity.h"
+#include "KOReaderCredentialStore.h"
 #include "ReaderUtils.h"
 #include "RecentBooksStore.h"
 #include "SdCardFontSystem.h"
 #include "XtcReaderActivity.h"
 #include "apps_local/readingstats/ReadingStatsLog.h"  // fork-local seam
+#include "util/CoreStatus.h"
 #include "util/PluginEvents.h"
 
 ReaderActivity::ReaderActivity(const char* name, GfxRenderer& renderer, MappedInputManager& mappedInput,
@@ -53,6 +55,9 @@ void ReaderActivity::disableFastInitialRefresh() { pagesUntilFullRefresh = 0; }
 void ReaderActivity::notePageTurn(const bool forward, const bool succeeded) {
   RenderLock lock(*this);
   readerSession.noteTurn(forward, succeeded);
+  if (succeeded && KOREADER_STORE.hasCredentials()) {
+    core_status::setBookSyncState(2);
+  }
 }
 
 void ReaderActivity::onEnter() {
@@ -120,6 +125,7 @@ void ReaderActivity::onExit() {
   }
 
   renderer.setOrientation(GfxRenderer::Orientation::Portrait);
+  core_status::setReaderTouchLocked(false);
   APP_STATE.readerActivityLoadCount = 0;
   APP_STATE.saveToFile();
 

@@ -23,6 +23,7 @@
 #include "activities/ActivityManager.h"
 #include "activities/network/WifiSelectionActivity.h"
 #include "clippings/ClippingSync.h"
+#include "util/CoreStatus.h"
 #include "components/UITheme.h"
 #include "components/UiAppHelpers.h"  // list icons for the compare rows
 #include "fontIds.h"
@@ -111,6 +112,7 @@ bool KOReaderSyncActivity::smartSyncEnabled() const {
 void KOReaderSyncActivity::markAutoReturn() { autoReturnAt = millis() + AUTO_RETURN_DELAY_MS; }
 
 void KOReaderSyncActivity::completeAlreadySynced() {
+  core_status::setBookSyncState(1);
   {
     RenderLock lock(*this);
     state = SYNC_COMPLETE;
@@ -439,6 +441,7 @@ void KOReaderSyncActivity::performUpload() {
     return;
   }
 
+  core_status::setBookSyncState(1);
   {
     RenderLock lock(*this);
     state = UPLOAD_COMPLETE;

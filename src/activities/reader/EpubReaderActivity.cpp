@@ -43,6 +43,7 @@
 #include "MappedInputManager.h"
 #include "ProgressMapper.h"
 #include "QrDisplayActivity.h"
+#include "util/CoreStatus.h"
 #include "ReaderActivity.h"
 #include "ReaderFontSizes.h"
 #include "ReaderLineSpacing.h"
@@ -366,7 +367,7 @@ void EpubReaderActivity::openReaderMenu() {
   startActivityForResult(std::make_unique<EpubReaderMenuActivity>(
                              renderer, mappedInput, epub->getTitle(), position.displayPage(), position.totalPages,
                              bookProgressPercent, SETTINGS.orientation, !currentPageFootnotes.empty(),
-                             !cachedBookmarks.empty(), CLIPPINGS.hasClippings(), selectedMenuAction),
+                             !cachedBookmarks.empty(), CLIPPINGS.hasClippings(), selectedMenuAction, epub->getPath()),
                          [this](const ActivityResult& result) {
                            const auto& menu = std::get<MenuResult>(result.data);
 
@@ -548,6 +549,7 @@ void EpubReaderActivity::startClipSelection(const int initialX, const int initia
        ++pageOffset) {
     auto page = section->loadPage(pageNumber + pageOffset);
     if (!page) break;
+#if !FREEINK_DEVICE_STICKY
     if (pageOffset == 0 && initialX >= 0 && CLIPPINGS.hasClippings()) {
       RenderLock lock;
       const int clippingIndex = clippingAtPoint(*page, initialX, initialY);
@@ -561,6 +563,7 @@ void EpubReaderActivity::startClipSelection(const int initialX, const int initia
         return;
       }
     }
+#endif
     pages.push_back(std::move(page));
   }
   if (pages.empty()) {
@@ -591,6 +594,19 @@ void EpubReaderActivity::startClipSelection(const int initialX, const int initia
   auto activity = makeUniqueNoThrow<ClipSelectionActivity>(renderer, mappedInput, std::move(pages), marginLeft,
                                                            marginTop, initialX, initialY, mode);
   if (activity && restoreSelection.valid) activity->setInitialSelection(restoreSelection);
+#if FREEINK_DEVICE_STICKY
+  if (activity) {
+    ClipSelectionActivity::BookContext ctx;
+    ctx.spineIndex = spineIndex;
+    ctx.basePageNumber = pageNumber;
+    ctx.pageCount = pageCount;
+    ctx.layoutSignature = layoutSignature;
+    ctx.bookTitle = bookTitle;
+    ctx.author = author;
+    ctx.chapterTitle = chapterTitle;
+    activity->setBookContext(std::move(ctx));
+  }
+#endif
   if (!activity) {
     LOG_ERR("CLIP", "Failed to allocate clipping selection activity");
     requestUpdate();
@@ -835,6 +851,13 @@ void EpubReaderActivity::loop() {
     requestUpdate();
   }
 
+#if FREEINK_DEVICE_STICKY
+  if (showTouchLockMessage && (millis() - touchLockMessageTime) >= 1400UL) {
+    showTouchLockMessage = false;
+    requestUpdate();
+  }
+#endif
+
   // The toolbar reader menu owns all input while shown, ahead of the automatic page turn
   // below: the More panel's rate popup switches automatic turning on and leaves the panel
   // open, so the timer must neither flip the page under it nor eat the panel's next
@@ -856,7 +879,13 @@ void EpubReaderActivity::loop() {
 
   int selectionX = 0;
   int selectionY = 0;
-  if (!atEndOfBook && SETTINGS.touchReaderControls && mappedInput.wasScreenLongPress(selectionX, selectionY)) {
+#if FREEINK_DEVICE_STICKY
+  const bool allowLongPressSelection = !core_status::readerTouchLocked();
+#else
+  const bool allowLongPressSelection = true;
+#endif
+  if (!atEndOfBook && SETTINGS.touchReaderControls && allowLongPressSelection &&
+      mappedInput.wasScreenLongPress(selectionX, selectionY)) {
     automaticPageTurnActive = false;
     pendingManualTurn = 0;
     startClipSelection(selectionX, selectionY);
@@ -990,7 +1019,12 @@ void EpubReaderActivity::loop() {
   }
 
   // Link taps take priority over the reader-menu and page-turn zones.
+#if FREEINK_DEVICE_STICKY
+  if (!atEndOfBook && !currentPageLinks.empty() && SETTINGS.touchReaderControls && !core_status::readerTouchLocked() &&
+      mappedInput.hasTouch()) {
+#else
   if (!atEndOfBook && !currentPageLinks.empty() && SETTINGS.touchReaderControls && mappedInput.hasTouch()) {
+#endif
     int touchX = 0;
     int touchY = 0;
     if (mappedInput.wasScreenTapped(touchX, touchY)) {
@@ -1004,7 +1038,21 @@ void EpubReaderActivity::loop() {
     }
   }
 
+#if FREEINK_DEVICE_STICKY
+  if (ReaderUtils::isTouchMenuTap(renderer, mappedInput)) {
+    const bool nowLocked = !core_status::readerTouchLocked();
+    core_status::setReaderTouchLocked(nowLocked);
+    showTouchLockMessage = true;
+    touchLockMessageTime = millis();
+    pendingManualTurn = 0;
+    haptic_feedback::touchAction();
+    requestUpdate();
+    return;
+  }
+  const bool touchMenu = mappedInput.hasTouch() && mappedInput.wasMenuGesture();
+#else
   const bool touchMenu = ReaderUtils::isTouchMenuGesture(renderer, mappedInput);
+#endif
   if (confirmReleased || touchMenu) {
     if (touchMenu) haptic_feedback::touchAction();
     // Toolbar style: the page is on screen and in the framebuffer, so paint the
@@ -1376,6 +1424,10 @@ void EpubReaderActivity::onReaderMenuConfirm(EpubReaderMenuActivity::MenuAction 
     }
     case EpubReaderMenuActivity::MenuAction::TOGGLE_BOOKMARK: {
       addBookmark();
+      break;
+    }
+    case EpubReaderMenuActivity::MenuAction::TOGGLE_READ_STATUS: {
+      // Gestito direttamente in EpubReaderMenuActivity.
       break;
     }
   }
@@ -2059,6 +2111,12 @@ void EpubReaderActivity::renderBook() {
   if (showClippingMessage) {
     GUI.drawPopup(renderer, I18N.get(clippingMessage));
   }
+
+#if FREEINK_DEVICE_STICKY
+  if (showTouchLockMessage) {
+    GUI.drawPopup(renderer, core_status::readerTouchLocked() ? "Touch bloccato" : "Touch sbloccato");
+  }
+#endif
 
   pageBufferStale = false;  // the page is back in the framebuffer
 
@@ -3590,4 +3648,32 @@ CrossPointPosition EpubReaderActivity::getCurrentPosition() const {
     localPos.hasParagraphIndex = true;
   }
   return localPos;
+}
+
+void EpubReaderActivity::prepareForSleep() {
+  ReaderActivity::prepareForSleep();
+  auto& snap = core_status::sleepSyncSnapshot();
+  snap.valid = false;
+  if (!epub || !KOREADER_STORE.hasCredentials()) return;
+
+  const CrossPointPosition localPos = getCurrentPosition();
+  SavedProgressPosition koPos{};
+  {
+    GfxRenderer::FrameBufferLoan loan(renderer);
+    koPos = ProgressMapper::toSavedProgress(epub, localPos);
+  }
+  const int tocIdx = epub->getTocIndexForSpineIndex(currentSpineIndex);
+  const std::string chapterName = (tocIdx >= 0) ? epub->getTocItem(tocIdx).title : "";
+
+  strncpy(snap.epubPath, epub->getPath().c_str(), sizeof(snap.epubPath) - 1);
+  snap.epubPath[sizeof(snap.epubPath) - 1] = '\0';
+  strncpy(snap.xpath, koPos.xpath.c_str(), sizeof(snap.xpath) - 1);
+  snap.xpath[sizeof(snap.xpath) - 1] = '\0';
+  strncpy(snap.chapterTitle, chapterName.c_str(), sizeof(snap.chapterTitle) - 1);
+  snap.chapterTitle[sizeof(snap.chapterTitle) - 1] = '\0';
+  snap.percentage = koPos.percentage;
+  snap.spineIndex = static_cast<uint16_t>(std::max(0, localPos.spineIndex));
+  snap.pageNumber = static_cast<uint16_t>(std::max(0, localPos.pageNumber));
+  snap.totalPages = static_cast<uint16_t>(std::max(1, section ? section->estimatedTotalPages() : 1));
+  snap.valid = true;
 }

@@ -10,6 +10,7 @@
 #include "MappedInputManager.h"
 #include "ReaderUtils.h"
 #include "components/UITheme.h"
+#include "util/BookStatusStore.h"
 #include "util/PluginEvents.h"
 #include "util/SlideSwitch.h"
 
@@ -19,10 +20,12 @@ EpubReaderMenuActivity::EpubReaderMenuActivity(GfxRenderer& renderer, MappedInpu
                                                const std::string& title, const int currentPage, const int totalPages,
                                                const int bookProgressPercent, const uint8_t currentOrientation,
                                                const bool hasFootnotes, const bool hasBookmarks,
-                                               const bool hasClippings, MenuAction& selectedAction)
+                                               const bool hasClippings, MenuAction& selectedAction,
+                                               std::string bookPath)
     : UiListActivity("EpubReaderMenu", renderer, mappedInput),
       selectedAction(selectedAction),
       title(title),
+      bookPath(std::move(bookPath)),
       pendingOrientation(currentOrientation),
       currentPage(currentPage),
       totalPages(totalPages),
@@ -102,6 +105,9 @@ void EpubReaderMenuActivity::buildMenuItems(std::vector<MenuItem>& items, const 
   if (canSync) {
     items.push_back({MenuAction::SYNC, StrId::STR_SYNC_PROGRESS});
   }
+#if FREEINK_DEVICE_STICKY
+  items.push_back({MenuAction::TOGGLE_READ_STATUS, StrId::STR_STATE_OFF});
+#endif
   items.push_back({MenuAction::DELETE_CACHE, StrId::STR_DELETE_CACHE});
   items.push_back({MenuAction::TEXT_SETTINGS, StrId::STR_TEXT_SETTINGS});
 }
@@ -183,6 +189,12 @@ void EpubReaderMenuActivity::activateIndex(const int index) {
     return;
   }
 
+  if (selectedAction == MenuAction::TOGGLE_READ_STATUS) {
+    book_status::toggleBookRead(bookPath);
+    requestUpdate();
+    return;
+  }
+
   setResult(MenuResult{static_cast<int>(selectedAction), pendingOrientation, selectedPageTurnOption});
   finish();
 }
@@ -240,6 +252,10 @@ void EpubReaderMenuActivity::buildScreen(UiScreen& screen) {
       GUI.setCheckboxRow(menuRowItems[i], SETTINGS.ble.enabled);
     } else if (action == MenuAction::FRONTLIGHT) {
       GUI.setCheckboxRow(menuRowItems[i], Frontlight.isOn());
+    } else if (action == MenuAction::TOGGLE_READ_STATUS) {
+      const bool isRead = book_status::isBookRead(bookPath);
+      menuRowItems[i].label = "Stato libro";
+      menuRowItems[i].value = isRead ? "Letto" : "Da leggere";
     }
   }
 

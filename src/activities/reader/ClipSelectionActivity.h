@@ -39,6 +39,19 @@ class ClipSelectionActivity final : public Activity {
   // Restore a previous selection (page offsets relative to the first page) on enter.
   void setInitialSelection(const Selection& selection) { initialSelection = selection; }
 
+#if FREEINK_DEVICE_STICKY
+  struct BookContext {
+    uint16_t spineIndex = 0;
+    uint16_t basePageNumber = 0;
+    uint16_t pageCount = 1;
+    uint32_t layoutSignature = 0;
+    std::string bookTitle;
+    std::string author;
+    std::string chapterTitle;
+  };
+  void setBookContext(BookContext ctx) { bookCtx = std::move(ctx); }
+#endif
+
   void onEnter() override;
   void loop() override;
   void render(RenderLock&&) override;
@@ -130,4 +143,28 @@ class ClipSelectionActivity final : public Activity {
   int lastRenderedPageOffset = -1;
   int lastRenderedTextOffset = 0;
   int lastRenderedTextXOffset = 0;
+
+#if FREEINK_DEVICE_STICKY
+  static constexpr int kStickyBarHeight = 104;
+  BookContext bookCtx;
+  std::string stickyPopupTitle;
+  std::string stickyPopupBody;
+  std::string stickyToast;
+  unsigned long stickyToastUntilMs = 0;
+  bool stickyDirtyFullRender = false;
+
+  Rect stickyBarRect() const;
+  Rect stickyPinRect(int index) const;     // 0=SX-, 1=SX+, 2=DX-, 3=DX+, 4=Chiudi
+  Rect stickyActionRect(int index) const;  // 0=Sottolinea/Rimuovi, 1=Diz.IT, 2=EN->IT, 3=Gemini
+  Rect stickyPopupRect() const;
+  bool isRangeFullyHighlighted(int first, int last) const;
+  bool handleStickyBarTap(int x, int y);
+  void drawStickyBar() const;
+  void drawStickyPopup() const;
+  void stickyToggleHighlight();
+  void stickyLookupDictionary(bool englishToItalian);
+  void stickyQueueGemini();
+  void stickySetToast(const char* msg);
+  void adjustPin(bool isStart, int delta);
+#endif
 };
