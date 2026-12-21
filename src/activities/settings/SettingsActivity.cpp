@@ -59,6 +59,14 @@ bool showOnDevice(const SettingInfo& setting) {
       setting.valuePtr == &CrossPointSettings::sleepScreenCoverFilter) {
     return false;
   }
+#if FREEINK_DEVICE_STICKY
+  // E-Reader bloccato in orizzontale con toggle manuale 180° nel Menu Lettore:
+  // niente orientamenti verticali né auto-rotazione IMU nelle Impostazioni.
+  if (setting.valuePtr == &CrossPointSettings::orientation ||
+      setting.valuePtr == &CrossPointSettings::imuAutoRotate) {
+    return false;
+  }
+#endif
   // Merged into the Text Settings screen.
   if (setting.category == StrId::STR_CAT_READER && setting.inTextSettings) return false;
   if (setting.valuePtr == &CrossPointSettings::pwrBtnFootnoteBack &&

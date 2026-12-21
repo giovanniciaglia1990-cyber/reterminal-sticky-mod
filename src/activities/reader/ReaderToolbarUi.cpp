@@ -82,8 +82,17 @@ void ReaderToolbarUi::onAction(const fui::ActionEvent& event, void* user) {
   Routed& out = self->pending_;
   out.value = event.value;
   out.permille = event.dragPermille;
-  if (event.action >= ACTION_DISMISS && event.action <= ACTION_ROW) out.event = static_cast<Event>(event.action);
-  if (out.event == Event::Scrub && event.dragPermille < 0) out.event = Event::None;
+  if (event.action >= ACTION_DISMISS && event.action <= ACTION_ROW) {
+    out.event = static_cast<Event>(event.action);
+  }
+#if FREEINK_DEVICE_STICKY
+  // Quick-jump percent buttons reuse ACTION_SCRUB (staying within MaxHandlers = 6)
+  // and pass percent 1..100 in event.value.
+  if (event.action == ACTION_SCRUB && event.value > 0) {
+    out.permille = event.value * 10;
+  }
+#endif
+  if (out.event == Event::Scrub && out.permille < 0) out.event = Event::None;
   // A handled action repaints through the reader's own fast path, not through
   // app.invalidate(): the page underneath is the reader's to draw.
   self->app.clearTapFlash();
@@ -136,7 +145,12 @@ void ReaderToolbarUi::buildToolbar(UiScreen& screen) {
   // air between them (a full spaceLg under the scrub row, so the progress
   // track and its chapter buttons don't crowd the meta line).
   const int16_t metaH = screen.target().lineHeight(tokens.smallText.font);
-  const int16_t contentH = static_cast<int16_t>(tokens.spaceMd + kScrubButton + tokens.spaceLg + metaH +
+#if FREEINK_DEVICE_STICKY
+  constexpr int16_t kScrubRowH = 44;
+#else
+  constexpr int16_t kScrubRowH = kScrubButton;
+#endif
+  const int16_t contentH = static_cast<int16_t>(tokens.spaceMd + kScrubRowH + tokens.spaceLg + metaH +
                                                 tokens.spaceSm + kToolRowH + tokens.spaceSm);
   fui::SheetProps sheetProps;
   sheetProps.anchor = fui::SheetEdge::Bottom;
@@ -152,9 +166,9 @@ void ReaderToolbarUi::buildToolbar(UiScreen& screen) {
   screen.insetContent(fui::Insets{0, tokens.spaceLg, 0, tokens.spaceLg});
   screen.spacer(tokens.spaceMd);
 
-  // Scrub row: < [progress track + knob: tap/drag to jump] >
+  // Scrub row: < [quick-jump buttons on Sticky, track+knob elsewhere] >
   {
-    const fui::Rect band = screen.takeTop(kScrubButton, tokens.spaceLg);
+    const fui::Rect band = screen.takeTop(kScrubRowH, tokens.spaceLg);
     stepProps_.label = nullptr;
     stepProps_.icon = fui::bitmapFromIcon(icon_reader_back_24);
     stepProps_.action = ACTION_PREV;
@@ -171,18 +185,61 @@ void ReaderToolbarUi::buildToolbar(UiScreen& screen) {
     stepProps_.styles.active = stepProps_.styles.normal;
     stepProps_.styles.active.background = fui::Paint::solid(fui::Color::Black);
     stepProps_.styles.active.foreground = fui::Paint::solid(fui::Color::White);
-    screen.button(stepProps_, fui::Rect{band.x, band.y, kScrubButton, kScrubButton});
+    screen.button(stepProps_, fui::Rect{band.x, static_cast<int16_t>(band.y + (band.height - kScrubButton) / 2),
+                                        kScrubButton, kScrubButton});
     stepProps_.icon = fui::bitmapFromIcon(icon_reader_next_24);
     stepProps_.action = ACTION_NEXT;
     screen.button(stepProps_,
-                  fui::Rect{static_cast<int16_t>(band.right() - kScrubButton), band.y, kScrubButton, kScrubButton});
+                  fui::Rect{static_cast<int16_t>(band.right() - kScrubButton),
+                            static_cast<int16_t>(band.y + (band.height - kScrubButton) / 2), kScrubButton,
+                            kScrubButton});
 
+    const int16_t trackX = static_cast<int16_t>(band.x + kScrubButton + kScrubGap);
+    const int16_t trackW = static_cast<int16_t>(band.width - 2 * (kScrubButton + kScrubGap));
+#if FREEINK_DEVICE_STICKY
+    // Sticky: 11 pulsanti diretti (1%, 10%, 20%, ..., 90%, 100%) al posto dello slider.
+    static constexpr int kPctValues[] = {1, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100};
+    constexpr int kPctCount = static_cast<int>(sizeof(kPctValues) / sizeof(kPctValues[0]));
+    constexpr int16_t kPctGap = 4;
+    const int16_t totalGap = static_cast<int16_t>((kPctCount - 1) * kPctGap);
+    const int16_t btnW = static_cast<int16_t>((trackW - totalGap) / kPctCount);
+    const int16_t usedW = static_cast<int16_t>(btnW * kPctCount + totalGap);
+    const int16_t startX = static_cast<int16_t>(trackX + (trackW - usedW) / 2);
+    const int currentPct = std::clamp((model_.progressPermille + 5) / 10, 0, 100);
+    int activeIdx = 0;
+    int bestDist = 1000;
+    for (int i = 0; i < kPctCount; ++i) {
+      const int dist = (currentPct > kPctValues[i]) ? (currentPct - kPctValues[i]) : (kPctValues[i] - currentPct);
+      if (dist < bestDist) {
+        bestDist = dist;
+        activeIdx = i;
+      }
+    }
+    const fui::Paint black = fui::Paint::solid(fui::Color::Black);
+    const fui::Paint white = fui::Paint::solid(fui::Color::White);
+    const int16_t pctLineH = screen.target().lineHeight(tokens.smallText.font);
+    const int16_t pctTextY = static_cast<int16_t>(band.y + (band.height - pctLineH) / 2);
+    for (int i = 0; i < kPctCount; ++i) {
+      const int pct = kPctValues[i];
+      const int16_t bx = static_cast<int16_t>(startX + i * (btnW + kPctGap));
+      const fui::Rect r{bx, band.y, btnW, band.height};
+      const bool active = (i == activeIdx);
+      screen.target().fill(r, active ? black : white, tokens.controlRadius);
+      screen.target().stroke(r, black, 1, tokens.controlRadius);
+      char label[8];
+      snprintf(label, sizeof(label), "%d%%", pct);
+      fui::TextStyle ts = tokens.smallText;
+      ts.align = fui::TextAlign::Center;
+      ts.color = active ? fui::Color::White : fui::Color::Black;
+      if (active) ts.bold = true;
+      screen.target().text(fui::Rect{bx, pctTextY, btnW, pctLineH}, label, ts);
+      screen.frame().hit(r, ACTION_SCRUB, static_cast<int16_t>(pct), fui::InputTouch);
+    }
+#else
     // Progress: a 2px track with a solid round knob at the book position (the
     // fill edge IS the handle, so nothing else is drawn), the scrub hit rect
     // spanning the whole band height so a finger a little off the line still
     // scrubs. Tap-to-jump / drag arrive as dragPermille along this rect.
-    const int16_t trackX = static_cast<int16_t>(band.x + kScrubButton + kScrubGap);
-    const int16_t trackW = static_cast<int16_t>(band.width - 2 * (kScrubButton + kScrubGap));
     const int16_t trackY = static_cast<int16_t>(band.y + band.height / 2);
     const fui::Paint ink = fui::Paint::solid(fui::Color::Black);
     screen.target().fill(fui::Rect{trackX, static_cast<int16_t>(trackY - 1), trackW, 2}, ink);
@@ -193,6 +250,7 @@ void ReaderToolbarUi::buildToolbar(UiScreen& screen) {
                          ink, static_cast<uint8_t>(kScrubKnob / 2));
     screen.frame().hit(fui::Rect{trackX, band.y, trackW, band.height}, ACTION_SCRUB, 0,
                        fui::InputTouch | fui::InputDrag);
+#endif
   }
 
   // Meta line: chapter title (left), chapter page / book percent (right).

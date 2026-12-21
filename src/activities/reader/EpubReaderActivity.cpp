@@ -3032,9 +3032,8 @@ void EpubReaderActivity::handleOverlayInput() {
         gotoSpine(currentSpineIndex + 1);
         return;
       case ReaderToolbarUi::Event::Scrub:
-        gotoSpine(static_cast<int>((static_cast<float>(routed.permille) / 1000.0f) *
-                                       static_cast<float>(epub->getSpineItemsCount() - 1) +
-                                   0.5f));
+        // Jump to exact book percentage instead of snapping to the nearest spine/chapter.
+        jumpToPercent((routed.permille + 5) / 10);
         return;
       default:
         break;
@@ -3290,18 +3289,30 @@ void EpubReaderActivity::buildMoreActions() {
 }
 
 std::string EpubReaderActivity::moreRowName(int row) const {
-  return row >= 0 && row < static_cast<int>(moreItems.size()) ? I18N.get(moreItems[row].labelId) : "";
+  if (row < 0 || row >= static_cast<int>(moreItems.size())) return "";
+#if FREEINK_DEVICE_STICKY
+  if (moreItems[row].action == EpubReaderMenuActivity::MenuAction::ROTATE_SCREEN) {
+    return "Ruota 180°";
+  }
+#endif
+  return I18N.get(moreItems[row].labelId);
 }
 
 std::string EpubReaderActivity::moreRowValue(int row) const {
   using MA = EpubReaderMenuActivity::MenuAction;
+#if !FREEINK_DEVICE_STICKY
   static constexpr StrId kOrient[] = {StrId::STR_PORTRAIT, StrId::STR_LANDSCAPE_CW, StrId::STR_ORIENTATION_INVERTED,
                                       StrId::STR_LANDSCAPE_CCW};
   static_assert(std::size(kOrient) == CrossPointSettings::ORIENTATION_COUNT, "orientation labels");
+#endif
   if (row < 0 || row >= static_cast<int>(moreItems.size())) return "";
   switch (moreItems[row].action) {
     case MA::ROTATE_SCREEN:
+#if FREEINK_DEVICE_STICKY
+      return (SETTINGS.orientation == CrossPointSettings::ORIENTATION::LANDSCAPE_CCW) ? "Tasti sotto" : "Tasti sopra";
+#else
       return I18N.get(kOrient[SETTINGS.orientation % CrossPointSettings::ORIENTATION_COUNT]);
+#endif
     case MA::AUTO_PAGE_TURN:
       return (autoTurnOption == 0 || autoTurnOption >= static_cast<int>(std::size(PAGE_TURN_RATES)))
                  ? std::string(tr(STR_STATE_OFF))
@@ -3322,6 +3333,17 @@ void EpubReaderActivity::activateMoreRow(int row) {
   // In-place toggles keep the panel open and re-render the page beneath it.
   switch (action) {
     case MA::ROTATE_SCREEN: {
+#if FREEINK_DEVICE_STICKY
+      // Solo i due orientamenti orizzontali: toggle immediato 180° (niente verticale).
+      const uint8_t nextOrient = (SETTINGS.orientation == CrossPointSettings::ORIENTATION::LANDSCAPE_CCW)
+                                     ? CrossPointSettings::ORIENTATION::LANDSCAPE_CW
+                                     : CrossPointSettings::ORIENTATION::LANDSCAPE_CCW;
+      SETTINGS.sideButtonFollowOrientation = 1;
+      applyOrientation(nextOrient);
+      discardOverlayPage();
+      requestUpdate();
+      return;
+#else
       static constexpr StrId kOrientIds[] = {StrId::STR_PORTRAIT, StrId::STR_LANDSCAPE_CW,
                                              StrId::STR_ORIENTATION_INVERTED, StrId::STR_LANDSCAPE_CCW};
       static_assert(std::size(kOrientIds) == CrossPointSettings::ORIENTATION_COUNT, "orientation options");
@@ -3335,6 +3357,7 @@ void EpubReaderActivity::activateMoreRow(int row) {
                         });
       paintOverlayPopup();
       return;
+#endif
     }
     case MA::AUTO_PAGE_TURN: {
       std::vector<std::string> labels;

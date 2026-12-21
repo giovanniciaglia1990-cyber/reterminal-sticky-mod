@@ -147,9 +147,19 @@ bool MappedInputManager::areSidePageButtonsSwapped() const {
       return false;
     case GfxRenderer::PortraitInverted:
       return true;
+#if FREEINK_DEVICE_STICKY
+    // Confermato su hardware reale Sticky:
+    // - LandscapeClockwise ("Tasti sopra"): true
+    // - LandscapeCounterClockwise ("Tasti sotto"): false
+    case GfxRenderer::LandscapeClockwise:
+      return true;
+    case GfxRenderer::LandscapeCounterClockwise:
+      return false;
+#else
     case GfxRenderer::LandscapeClockwise:
     case GfxRenderer::LandscapeCounterClockwise:
       return SETTINGS.sideButtonFollowOrientation;
+#endif
   }
   return false;
 }
