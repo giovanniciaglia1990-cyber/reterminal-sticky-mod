@@ -325,17 +325,10 @@ void HomeActivity::onEnter() {
     }
     lastClockCheckMs = millis();
 
-    selectorIndex = 0;
-    if (initialMenuItem == HomeMenuItem::LIBRARY) {
-      selectorIndex = static_cast<int>(sticky_home::MenuSlot::EReader);
-    } else if (initialMenuItem == HomeMenuItem::SETTINGS_MENU) {
-      selectorIndex = static_cast<int>(sticky_home::MenuSlot::Settings);
-    }
-    if (shelf::takeHomeReturn()) {
-      const int shelfRow = shelf::lastFolderOnHome();
-      if (shelfRow == 0) selectorIndex = static_cast<int>(sticky_home::MenuSlot::Games);
-      if (shelfRow == 1) selectorIndex = static_cast<int>(sticky_home::MenuSlot::Apps);
-    }
+    // Regola selezione neutra (core-system.md): all'avvio e ad ogni ritorno sulla Home
+    // nessun pulsante è evidenziato; l'evidenziazione scura appare solo navigando con UP/DOWN.
+    selectorIndex = -1;
+    (void)shelf::takeHomeReturn();
     shelf::autostartFromEnv(renderer, mappedInput);
     requestUpdate();
     return;
@@ -469,11 +462,12 @@ void HomeActivity::handleStickyHomeLoop() {
   }
 
   buttonNavigator.onNext([this] {
-    selectorIndex = ButtonNavigator::nextIndex(selectorIndex, kStickySlotCount);
+    selectorIndex = (selectorIndex < 0) ? 0 : ButtonNavigator::nextIndex(selectorIndex, kStickySlotCount);
     requestUpdate();
   });
   buttonNavigator.onPrevious([this] {
-    selectorIndex = ButtonNavigator::previousIndex(selectorIndex, kStickySlotCount);
+    selectorIndex =
+        (selectorIndex < 0) ? (kStickySlotCount - 1) : ButtonNavigator::previousIndex(selectorIndex, kStickySlotCount);
     requestUpdate();
   });
 
@@ -483,7 +477,7 @@ void HomeActivity::handleStickyHomeLoop() {
   }
 
   if (mappedInput.wasReleased(MappedInputManager::Button::Confirm)) {
-    activateStickySlot(selectorIndex);
+    if (selectorIndex >= 0) activateStickySlot(selectorIndex);
     return;
   }
 
@@ -493,13 +487,11 @@ void HomeActivity::handleStickyHomeLoop() {
     const auto bands = sticky_home::computeBands(renderer.getScreenWidth(), renderer.getScreenHeight());
     const int btn = sticky_home::buttonAt(bands, tx, ty);
     if (btn >= 0) {
-      selectorIndex = btn;
       haptic_feedback::touchAction();
       activateStickySlot(btn);
       return;
     }
     if (sticky_home::inResumeCard(bands, ty)) {
-      selectorIndex = 4;
       haptic_feedback::touchAction();
       activateStickySlot(4);
       return;
@@ -547,7 +539,7 @@ void HomeActivity::renderStickyHome() {
     drawCheckmark(renderer, netX + netTextW + 4, 63, 12, true);
   }
 
-  // Riga inferiore dell'header: separatore sottile + Data italiana + badge Wxx
+  // Riga inferiore dell'header: separatore sottile + Data italiana + Wxx senza bordo (stesso font/linea)
   const int dateBandTop = b.topH - 50;
   renderer.drawLine(sticky_home::kMargin, dateBandTop, pageW - sticky_home::kMargin, dateBandTop, true);
   char dateBuf[32] = "Data non imp.";
@@ -556,15 +548,12 @@ void HomeActivity::renderStickyHome() {
     sticky_home::formatItalianDate(now, dateBuf, sizeof(dateBuf));
     sticky_home::formatIsoWeek(now, weekBuf, sizeof(weekBuf));
   }
-  renderer.drawText(NOTOSANS_14_FONT_ID, sticky_home::kMargin, dateBandTop + 14, dateBuf, true, EpdFontFamily::BOLD);
+  const int dateY = dateBandTop + 14;
+  renderer.drawText(NOTOSANS_14_FONT_ID, sticky_home::kMargin, dateY, dateBuf, true, EpdFontFamily::BOLD);
 
-  const int weekTextW = renderer.getTextWidth(NOTOSANS_12_FONT_ID, weekBuf, EpdFontFamily::BOLD);
-  const int badgeW = weekTextW + 18;
-  const int badgeH = 28;
-  const int badgeX = pageW - sticky_home::kMargin - badgeW;
-  const int badgeY = dateBandTop + 10;
-  renderer.drawRoundedRect(badgeX, badgeY, badgeW, badgeH, 2, 4, true);
-  renderer.drawText(NOTOSANS_12_FONT_ID, badgeX + 9, badgeY + 5, weekBuf, true, EpdFontFamily::BOLD);
+  const int weekTextW = renderer.getTextWidth(NOTOSANS_14_FONT_ID, weekBuf, EpdFontFamily::BOLD);
+  renderer.drawText(NOTOSANS_14_FONT_ID, pageW - sticky_home::kMargin - weekTextW, dateY, weekBuf, true,
+                    EpdFontFamily::BOLD);
 
   // Separatore inferiore zona sopra (2px)
   renderer.drawLine(0, b.topH, pageW - 1, b.topH, 2, true);

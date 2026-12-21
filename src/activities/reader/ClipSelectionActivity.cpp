@@ -978,7 +978,7 @@ std::string pickStickyDictionary(const bool englishToItalian) {
 }  // namespace
 
 Rect ClipSelectionActivity::stickyBarRect() const {
-  return {0, renderer.getScreenHeight() - kStickyBarHeight, renderer.getScreenWidth(), kStickyBarHeight};
+  return Rect(0, renderer.getScreenHeight() - kStickyBarHeight, renderer.getScreenWidth(), kStickyBarHeight);
 }
 
 Rect ClipSelectionActivity::stickyPinRect(const int index) const {
@@ -991,8 +991,8 @@ Rect ClipSelectionActivity::stickyPinRect(const int index) const {
   const int totalW = bar.width - 2 * pad - 4 * gap;
   const int closeW = totalW / 5 + 12;
   const int pinW = (totalW - closeW) / 4;
-  if (index < 4) return {bar.x + pad + index * (pinW + gap), y, pinW, h};
-  return {bar.x + pad + 4 * (pinW + gap), y, bar.width - 2 * pad - 4 * (pinW + gap), h};
+  if (index < 4) return Rect(bar.x + pad + index * (pinW + gap), y, pinW, h);
+  return Rect(bar.x + pad + 4 * (pinW + gap), y, bar.width - 2 * pad - 4 * (pinW + gap), h);
 }
 
 Rect ClipSelectionActivity::stickyActionRect(const int index) const {
@@ -1002,7 +1002,7 @@ Rect ClipSelectionActivity::stickyActionRect(const int index) const {
   const int y = bar.y + 54;
   const int h = 44;
   const int btnW = (bar.width - 2 * pad - 3 * gap) / 4;
-  return {bar.x + pad + index * (btnW + gap), y, btnW, h};
+  return Rect(bar.x + pad + index * (btnW + gap), y, btnW, h);
 }
 
 Rect ClipSelectionActivity::stickyPopupRect() const {
@@ -1010,7 +1010,7 @@ Rect ClipSelectionActivity::stickyPopupRect() const {
   const int pad = 20;
   const int w = renderer.getScreenWidth() - 2 * pad;
   const int h = 132;
-  return {pad, bar.y - h - 10, w, h};
+  return Rect(pad, bar.y - h - 10, w, h);
 }
 
 bool ClipSelectionActivity::isRangeFullyHighlighted(const int first, const int last) const {
@@ -1255,7 +1255,7 @@ void ClipSelectionActivity::drawStickyBar() const {
   }
 
   if (!stickyToast.empty()) {
-    const Rect barTop = {bar.width / 2 - 140, 12, 280, 38};
+    const Rect barTop(bar.width / 2 - 140, 12, 280, 38);
     renderer.fillRoundedRect(barTop.x, barTop.y, barTop.width, barTop.height, 4, Color::Black);
     UITheme::drawCenteredWrappedText(renderer, barTop, smallFont, stickyToast.c_str(), 1, false, EpdFontFamily::BOLD,
                                      UITheme::TextVerticalAlignment::CENTER);
@@ -1271,7 +1271,7 @@ void ClipSelectionActivity::drawStickyPopup() const {
   renderer.drawText(smallFont, r.x + 12, r.y + 8, stickyPopupTitle.c_str(), true, EpdFontFamily::BOLD);
   renderer.drawText(UI_10_FONT_ID, r.x + r.width - 28, r.y + 10, "X", true, EpdFontFamily::BOLD);
   renderer.drawLine(r.x + 10, r.y + 34, r.x + r.width - 10, r.y + 34, true);
-  const Rect bodyRect = {r.x + 12, r.y + 40, r.width - 24, r.height - 46};
+  const Rect bodyRect(r.x + 12, r.y + 40, r.width - 24, r.height - 46);
   UITheme::drawCenteredWrappedText(renderer, bodyRect, UI_10_FONT_ID, stickyPopupBody.c_str(), 4, true,
                                    EpdFontFamily::REGULAR, UITheme::TextVerticalAlignment::TOP);
 }
