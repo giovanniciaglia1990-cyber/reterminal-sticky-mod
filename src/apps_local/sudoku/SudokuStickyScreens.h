@@ -11,7 +11,9 @@
 //   - Indizi fissi con dither 25% LightGray (non cambiano mai -> zero ghosting).
 //   - Menu e Result stanno 100% dentro 480x800 fissi senza scroll.
 
+#include <algorithm>
 #include <cstdio>
+#include <cstdlib>
 
 #include "../ui/ToyboxScreen.h"
 #include "SudokuStickyMod.h"
@@ -107,7 +109,13 @@ inline fui::Rect menuCloseRect(const fui::DeviceContext& device) {
 inline fui::Rect menuDiffRect(const fui::DeviceContext& device, const int idx) {
   const int16_t x = toybox::kMargin;
   const int16_t w = static_cast<int16_t>(device.width - 2 * toybox::kMargin);
-  return fui::makeRect(x, static_cast<int16_t>(98 + idx * 78), w, 68);
+  return fui::makeRect(x, static_cast<int16_t>(94 + idx * 72), w, 64);
+}
+
+inline fui::Rect menuFontRect(const fui::DeviceContext& device) {
+  const int16_t x = toybox::kMargin;
+  const int16_t w = static_cast<int16_t>(device.width - 2 * toybox::kMargin);
+  return fui::makeRect(x, 488, w, 48);
 }
 
 inline fui::Rect menuResumeRect(const fui::DeviceContext& device) {
@@ -201,24 +209,138 @@ inline void drawEraseIcon(toybox::Screen& screen, const fui::Rect& key, const bo
   }
 }
 
+// Disegna una cifra geometrica leggera 1-bit (stesso stile per indizi, inseriti e matita).
+// - Cifre grandi: w=18, h=28, stroke=2 (leggere e nitide; 1 con bandierina+base, 7 con sbarretta).
+// - Cifre a matita: w=7, h=10, stroke=1 (5 aperto in basso a sx, 6 chiuso con asta sx intera).
+inline void fillStrokeH(toybox::Screen& screen, const int16_t x, const int16_t y, const int16_t w, const int16_t s,
+                        const fui::Paint fg) {
+  if (w > 0 && s > 0) screen.target().fill(fui::makeRect(x, y, w, s), fg);
+}
+
+inline void fillStrokeV(toybox::Screen& screen, const int16_t x, const int16_t y, const int16_t h, const int16_t s,
+                        const fui::Paint fg) {
+  if (h > 0 && s > 0) screen.target().fill(fui::makeRect(x, y, s, h), fg);
+}
+
+inline void fillStrokeDiag(toybox::Screen& screen, const int16_t x0, const int16_t y0, const int16_t x1,
+                           const int16_t y1, const int16_t s, const fui::Paint fg) {
+  const int steps = std::max(std::abs(x1 - x0), std::abs(y1 - y0));
+  if (steps == 0) {
+    screen.target().fill(fui::makeRect(x0, y0, s, s), fg);
+    return;
+  }
+  for (int i = 0; i <= steps; ++i) {
+    const int16_t px = static_cast<int16_t>(x0 + ((x1 - x0) * i) / steps);
+    const int16_t py = static_cast<int16_t>(y0 + ((y1 - y0) * i) / steps);
+    screen.target().fill(fui::makeRect(px, py, s, s), fg);
+  }
+}
+
+inline void drawLightDigit(toybox::Screen& screen, const fui::Rect& box, const int digit, const int16_t w,
+                           const int16_t h, const int16_t s, const fui::Color color = fui::Color::Black) {
+  if (digit < 1 || digit > 9) return;
+  const fui::Paint fg = fui::Paint::solid(color);
+  const int16_t x0 = static_cast<int16_t>(box.x + (box.width - w) / 2);
+  const int16_t y0 = static_cast<int16_t>(box.y + (box.height - h) / 2);
+  const int16_t xR = static_cast<int16_t>(x0 + w - s);
+  const int16_t yB = static_cast<int16_t>(y0 + h - s);
+  const int16_t yM = static_cast<int16_t>(y0 + (h - s) / 2);
+  const int16_t xC = static_cast<int16_t>(x0 + (w - s) / 2);
+  const int16_t hTop = static_cast<int16_t>(yM - y0 + s);
+  const int16_t hBot = static_cast<int16_t>(yB - yM + s);
+  const int16_t wShort = static_cast<int16_t>(w - s);
+
+  switch (digit) {
+    case 1: {
+      // 1 ben distinto dal 7: bandierina inclinata corta in alto a sx + asta centrale + piedino di base.
+      const int16_t stemX = static_cast<int16_t>(xC + (w >= 12 ? 1 : 0));
+      const int16_t flagLen = static_cast<int16_t>(w / 3 + 1);
+      fillStrokeDiag(screen, static_cast<int16_t>(stemX - flagLen), static_cast<int16_t>(y0 + flagLen - 1), stemX, y0,
+                     s, fg);
+      fillStrokeV(screen, stemX, y0, h, s, fg);
+      const int16_t baseW = static_cast<int16_t>(w >= 12 ? w - 4 : w);
+      const int16_t baseX = static_cast<int16_t>(x0 + (w - baseW) / 2);
+      fillStrokeH(screen, baseX, yB, baseW, s, fg);
+      break;
+    }
+    case 2:
+      fillStrokeH(screen, x0, y0, w, s, fg);
+      fillStrokeV(screen, xR, y0, hTop, s, fg);
+      fillStrokeH(screen, x0, yM, w, s, fg);
+      fillStrokeV(screen, x0, yM, hBot, s, fg);
+      fillStrokeH(screen, x0, yB, w, s, fg);
+      break;
+    case 3:
+      fillStrokeH(screen, x0, y0, w, s, fg);
+      fillStrokeV(screen, xR, y0, h, s, fg);
+      fillStrokeH(screen, static_cast<int16_t>(x0 + (w >= 12 ? 3 : 1)), yM,
+                  static_cast<int16_t>(w - (w >= 12 ? 3 : 1)), s, fg);
+      fillStrokeH(screen, x0, yB, w, s, fg);
+      break;
+    case 4:
+      fillStrokeV(screen, x0, y0, hTop, s, fg);
+      fillStrokeH(screen, x0, yM, w, s, fg);
+      fillStrokeV(screen, static_cast<int16_t>(xR - (w >= 12 ? 2 : 0)), y0, h, s, fg);
+      break;
+    case 5:
+      // 5 ben distinto dal 6: barra alta piena, asta sx SOLO in alto, mezzo pieno, asta dx SOLO in basso (sx aperta).
+      fillStrokeH(screen, x0, y0, w, s, fg);
+      fillStrokeV(screen, x0, y0, hTop, s, fg);
+      fillStrokeH(screen, x0, yM, wShort, s, fg);
+      fillStrokeV(screen, xR, yM, hBot, s, fg);
+      fillStrokeH(screen, x0, yB, wShort, s, fg);
+      break;
+    case 6:
+      // 6 ben distinto dal 5: lato alto aperto a dx (niente barra alta larga), asta sx INTERA, anello basso chiuso.
+      fillStrokeH(screen, x0, y0, static_cast<int16_t>(w >= 12 ? w - 3 : w / 2 + 1), s, fg);
+      fillStrokeV(screen, x0, y0, h, s, fg);
+      fillStrokeH(screen, x0, yM, w, s, fg);
+      fillStrokeV(screen, xR, yM, hBot, s, fg);
+      fillStrokeH(screen, x0, yB, w, s, fg);
+      break;
+    case 7: {
+      // 7 ben distinto dall'1: barra superiore piena + diagonale netta verso il basso + taglietto centrale.
+      fillStrokeH(screen, x0, y0, w, s, fg);
+      const int16_t endX = static_cast<int16_t>(x0 + (w >= 12 ? 3 : 2));
+      fillStrokeDiag(screen, xR, y0, endX, yB, s, fg);
+      if (w >= 12) {
+        const int16_t midX = static_cast<int16_t>(x0 + w / 2 - 2);
+        fillStrokeH(screen, static_cast<int16_t>(midX - 4), yM, 10, s, fg);
+      } else {
+        fillStrokeH(screen, static_cast<int16_t>(x0 + 2), yM, static_cast<int16_t>(w - 2), s, fg);
+      }
+      break;
+    }
+    case 8:
+      fillStrokeH(screen, x0, y0, w, s, fg);
+      fillStrokeH(screen, x0, yM, w, s, fg);
+      fillStrokeH(screen, x0, yB, w, s, fg);
+      fillStrokeV(screen, x0, y0, h, s, fg);
+      fillStrokeV(screen, xR, y0, h, s, fg);
+      break;
+    case 9:
+      fillStrokeH(screen, x0, y0, w, s, fg);
+      fillStrokeV(screen, x0, y0, hTop, s, fg);
+      fillStrokeH(screen, x0, yM, w, s, fg);
+      fillStrokeV(screen, xR, y0, h, s, fg);
+      fillStrokeH(screen, x0, yB, w, s, fg);
+      break;
+    default:
+      break;
+  }
+}
+
 inline void drawNotes(toybox::Screen& screen, const fui::Rect& cell, const sk::Mask notes) {
   if (notes == 0) return;
   const int16_t inset = 4;
   const int16_t side = static_cast<int16_t>((cell.width - 2 * inset) / 3);
-  fui::TextStyle mark;
-  mark.font = toybox::kTileFont;
-  mark.align = fui::TextAlign::Center;
-  mark.color = fui::Color::Black;
   for (int digit = 1; digit <= sk::kSize; ++digit) {
     if (!(notes & sk::bitFor(digit))) continue;
     const int16_t col = static_cast<int16_t>((digit - 1) % 3);
     const int16_t row = static_cast<int16_t>((digit - 1) / 3);
-    char text[2] = {static_cast<char>('0' + digit), '\0'};
-    screen.target().text(
-        toybox::inkCentred(fui::makeRect(static_cast<int16_t>(cell.x + inset + col * side),
-                                         static_cast<int16_t>(cell.y + inset + row * side), side, side),
-                           toybox::kTileCut),
-        text, mark);
+    const fui::Rect mini = fui::makeRect(static_cast<int16_t>(cell.x + inset + col * side),
+                                         static_cast<int16_t>(cell.y + inset + row * side), side, side);
+    drawLightDigit(screen, mini, digit, 7, 10, 1, fui::Color::Black);
   }
 }
 
@@ -226,7 +348,9 @@ struct BoardModel {
   const sk::Game* game = nullptr;
   ss::Diff diff = ss::Diff::Hard;
   ss::InputState input{};
+  ss::DigitFont digitFont = ss::DigitFont::Sans;
   bool generating = false;
+  bool drawExternalDigits = false;
 };
 
 inline void buildBoard(toybox::Screen& screen, const BoardModel& model) {
@@ -294,20 +418,20 @@ inline void buildBoard(toybox::Screen& screen, const BoardModel& model) {
       if (value != 0) {
         // Piccola tessera bianca sotto gli indizi fissi per massima leggibilita.
         if (clue) {
-          screen.target().fill(fui::makeRect(static_cast<int16_t>(box.x + 9), static_cast<int16_t>(box.y + 5),
-                                             static_cast<int16_t>(box.width - 18),
+          screen.target().fill(fui::makeRect(static_cast<int16_t>(box.x + 8), static_cast<int16_t>(box.y + 5),
+                                             static_cast<int16_t>(box.width - 16),
                                              static_cast<int16_t>(box.height - 10)),
                                white);
         }
-        char text[2] = {static_cast<char>('0' + value), '\0'};
-        fui::TextStyle digit;
-        digit.font = clue ? toybox::kDisplayFont : toybox::kBodyFont;
-        digit.align = fui::TextAlign::Center;
-        digit.color = fui::Color::Black;
-        screen.target().text(toybox::inkCentred(box, clue ? toybox::kDisplayCut : toybox::kUiCut), text, digit);
+        // Stessa identica dimensione leggera per indizi fissi e numeri inseriti dall'utente.
+        if (!model.drawExternalDigits) {
+          drawLightDigit(screen, box, value, 18, 28, 2, fui::Color::Black);
+        }
       } else {
         // Nota: disegniamo ESATTAMENTE le note dell'utente (mai auto-cancellate).
-        drawNotes(screen, box, game.note[cell]);
+        if (!model.drawExternalDigits) {
+          drawNotes(screen, box, game.note[cell]);
+        }
       }
     }
 
@@ -356,12 +480,14 @@ inline void buildBoard(toybox::Screen& screen, const BoardModel& model) {
     if (digit == 0) {
       drawEraseIcon(screen, key, active);
     } else {
-      char text[2] = {static_cast<char>('0' + digit), '\0'};
-      fui::TextStyle kStyle;
-      kStyle.font = toybox::kDisplayFont;
-      kStyle.align = fui::TextAlign::Center;
-      kStyle.color = active ? fui::Color::White : fui::Color::Black;
-      screen.target().text(toybox::inkCentred(key, toybox::kDisplayCut), text, kStyle);
+      if (!model.drawExternalDigits) {
+        char text[2] = {static_cast<char>('0' + digit), '\0'};
+        fui::TextStyle kStyle;
+        kStyle.font = toybox::kDisplayFont;
+        kStyle.align = fui::TextAlign::Center;
+        kStyle.color = active ? fui::Color::White : fui::Color::Black;
+        screen.target().text(toybox::inkCentred(key, toybox::kDisplayCut), text, kStyle);
+      }
     }
   }
 }
@@ -369,6 +495,7 @@ inline void buildBoard(toybox::Screen& screen, const BoardModel& model) {
 struct MenuModel {
   ss::Diff menuDiff = ss::Diff::Hard;
   ss::Diff activeDiff = ss::Diff::Hard;
+  ss::DigitFont digitFont = ss::DigitFont::Sans;
   bool hasGame = false;
   const sk::Game* game = nullptr;
   const ss::Records* records = nullptr;
@@ -450,26 +577,26 @@ inline void buildMenu(toybox::Screen& screen, const MenuModel& model) {
   }
 
   // Sezione Record (tabella compatta 3 righe).
-  screen.target().fill(fui::makeRect(toybox::kMargin, 344, static_cast<int16_t>(device.width - 2 * toybox::kMargin),
+  screen.target().fill(fui::makeRect(toybox::kMargin, 314, static_cast<int16_t>(device.width - 2 * toybox::kMargin),
                                      toybox::kRule),
                        black);
 
-  screen.target().text(toybox::inkCentred(fui::makeRect(toybox::kMargin, 356, 200, 26), toybox::kTileCut), "RECORD",
+  screen.target().text(toybox::inkCentred(fui::makeRect(toybox::kMargin, 322, 200, 24), toybox::kTileCut), "RECORD",
                        secStyle);
   char totBuf[24];
   std::snprintf(totBuf, sizeof(totBuf), "TOTALE: %d", ss::totalSolved(records));
   fui::TextStyle totStyle = secStyle;
   totStyle.align = fui::TextAlign::Right;
   screen.target().text(
-      toybox::inkCentred(fui::makeRect(static_cast<int16_t>(device.width - toybox::kMargin - 160), 356, 160, 26),
+      toybox::inkCentred(fui::makeRect(static_cast<int16_t>(device.width - toybox::kMargin - 160), 322, 160, 24),
                          toybox::kTileCut),
       totBuf, totStyle);
 
   const int16_t tblX = toybox::kMargin;
   const int16_t tblW = static_cast<int16_t>(device.width - 2 * toybox::kMargin);
-  const int16_t tblY = 388;
-  const int16_t hdrH = 30;
-  const int16_t rowH = 38;
+  const int16_t tblY = 350;
+  const int16_t hdrH = 26;
+  const int16_t rowH = 32;
   screen.target().fill(fui::makeRect(tblX, tblY, tblW, hdrH), black);
 
   fui::TextStyle thStyle;
@@ -519,6 +646,27 @@ inline void buildMenu(toybox::Screen& screen, const MenuModel& model) {
   }
   fillOutline(screen, fui::makeRect(tblX, tblY, tblW, static_cast<int16_t>(hdrH + ss::kDiffCount * rowH)),
               toybox::kRule, false);
+
+  // Selettore Font numeri (cicla tra 4 stili al tap).
+  const fui::Rect fBtn = menuFontRect(device);
+  screen.target().fill(fBtn, white);
+  fillOutline(screen, fBtn, toybox::kRule, false);
+  fui::TextStyle flStyle;
+  flStyle.font = toybox::kBodyFont;
+  flStyle.align = fui::TextAlign::Left;
+  flStyle.color = fui::Color::Black;
+  screen.target().text(
+      toybox::inkCentred(fui::makeRect(static_cast<int16_t>(fBtn.x + 14), fBtn.y, 180, fBtn.height), toybox::kUiCut),
+      "FONT NUMERI", flStyle);
+  fui::TextStyle fvStyle = flStyle;
+  fvStyle.align = fui::TextAlign::Right;
+  char fontVal[24];
+  std::snprintf(fontVal, sizeof(fontVal), "%s >", ss::digitFontLabel(model.digitFont));
+  screen.target().text(
+      toybox::inkCentred(fui::makeRect(static_cast<int16_t>(fBtn.x + 190), fBtn.y,
+                                       static_cast<int16_t>(fBtn.width - 204), fBtn.height),
+                         toybox::kUiCut),
+      fontVal, fvStyle);
 
   // Pulsanti inferiori (sempre sopra la fascia Home 14% = y <= 688).
   const bool resumable = ss::canResume(model.hasGame, game, model.activeDiff, model.menuDiff);

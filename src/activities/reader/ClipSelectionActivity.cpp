@@ -983,24 +983,31 @@ Rect ClipSelectionActivity::stickyBarRect() const {
 
 Rect ClipSelectionActivity::stickyPinRect(const int index) const {
   const Rect bar = stickyBarRect();
-  const int pad = 8;
-  const int gap = 6;
   const int y = bar.y + 8;
-  const int h = 40;
-  // 5 generous touch buttons along top row: SX-, SX+, DX-, DX+, Chiudi
-  const int totalW = bar.width - 2 * pad - 4 * gap;
-  const int closeW = totalW / 5 + 12;
-  const int pinW = (totalW - closeW) / 4;
-  if (index < 4) return Rect(bar.x + pad + index * (pinW + gap), y, pinW, h);
-  return Rect(bar.x + pad + 4 * (pinW + gap), y, bar.width - 2 * pad - 4 * (pinW + gap), h);
+  const int h = 38;
+  // Layout fedelmente ispirato allo screenshot:
+  // "Pin SX:" [◄ -1] [+1 ►]  |  "Pin DX:" [◄ -1] [+1 ►]  ...  [× Chiudi]
+  const int pad = 16;
+  const int labelW = 64;
+  const int btnW = 66;
+  const int gap = 6;
+  const int sepGap = 24;
+  const int sxStart = bar.x + pad + labelW;
+  const int dxStart = sxStart + 2 * btnW + gap + sepGap + labelW;
+  const int closeW = 104;
+  if (index == 0) return Rect(sxStart, y, btnW, h);
+  if (index == 1) return Rect(sxStart + btnW + gap, y, btnW, h);
+  if (index == 2) return Rect(dxStart, y, btnW, h);
+  if (index == 3) return Rect(dxStart + btnW + gap, y, btnW, h);
+  return Rect(bar.x + bar.width - pad - closeW, y, closeW, h);
 }
 
 Rect ClipSelectionActivity::stickyActionRect(const int index) const {
   const Rect bar = stickyBarRect();
-  const int pad = 8;
-  const int gap = 8;
+  const int pad = 16;
+  const int gap = 10;
   const int y = bar.y + 54;
-  const int h = 44;
+  const int h = 42;
   const int btnW = (bar.width - 2 * pad - 3 * gap) / 4;
   return Rect(bar.x + pad + index * (btnW + gap), y, btnW, h);
 }
@@ -1226,32 +1233,138 @@ bool ClipSelectionActivity::handleStickyBarTap(const int x, const int y) {
   return true;  // swallow stray taps inside the bar
 }
 
+namespace {
+void drawMiniTriangleLeft(const GfxRenderer& r, const int x, const int cy, const bool black) {
+  r.drawLine(x + 5, cy - 4, x + 5, cy + 4, black);
+  r.drawLine(x + 4, cy - 3, x + 4, cy + 3, black);
+  r.drawLine(x + 3, cy - 2, x + 3, cy + 2, black);
+  r.drawLine(x + 2, cy - 1, x + 2, cy + 1, black);
+  r.drawPixel(x + 1, cy, black);
+}
+
+void drawMiniTriangleRight(const GfxRenderer& r, const int x, const int cy, const bool black) {
+  r.drawLine(x, cy - 4, x, cy + 4, black);
+  r.drawLine(x + 1, cy - 3, x + 1, cy + 3, black);
+  r.drawLine(x + 2, cy - 2, x + 2, cy + 2, black);
+  r.drawLine(x + 3, cy - 1, x + 3, cy + 1, black);
+  r.drawPixel(x + 4, cy, black);
+}
+
+void drawMiniCloseX(const GfxRenderer& r, const int cx, const int cy, const bool black) {
+  r.drawLine(cx - 4, cy - 4, cx + 4, cy + 4, 2, black);
+  r.drawLine(cx - 4, cy + 4, cx + 4, cy - 4, 2, black);
+}
+
+void drawMiniPencil(const GfxRenderer& r, const int x, const int cy, const bool black) {
+  r.drawLine(x, cy + 5, x + 9, cy - 4, 2, black);
+  r.drawLine(x + 2, cy + 5, x + 11, cy - 4, black);
+  r.drawLine(x - 1, cy + 6, x + 2, cy + 6, black);
+}
+
+void drawMiniBook(const GfxRenderer& r, const int x, const int cy, const bool black) {
+  r.drawRect(x, cy - 5, 11, 10, 1, black);
+  r.drawLine(x + 5, cy - 5, x + 5, cy + 5, black);
+  r.drawLine(x + 2, cy - 2, x + 4, cy - 2, black);
+  r.drawLine(x + 7, cy - 2, x + 9, cy - 2, black);
+}
+
+void drawMiniSwap(const GfxRenderer& r, const int x, const int cy, const bool black) {
+  r.drawLine(x + 1, cy - 3, x + 10, cy - 3, black);
+  r.drawLine(x + 8, cy - 5, x + 10, cy - 3, black);
+  r.drawLine(x + 8, cy - 1, x + 10, cy - 3, black);
+  r.drawLine(x, cy + 3, x + 9, cy + 3, black);
+  r.drawLine(x, cy + 3, x + 2, cy + 1, black);
+  r.drawLine(x, cy + 3, x + 2, cy + 5, black);
+}
+
+void drawMiniSparkle(const GfxRenderer& r, const int cx, const int cy, const bool black) {
+  r.drawLine(cx, cy - 6, cx, cy + 6, 2, black);
+  r.drawLine(cx - 6, cy, cx + 6, cy, 2, black);
+  r.fillRect(cx - 2, cy - 2, 5, 5, black);
+}
+}  // namespace
+
 void ClipSelectionActivity::drawStickyBar() const {
   const Rect bar = stickyBarRect();
   renderer.fillRect(bar.x, bar.y, bar.width, bar.height, false);
   renderer.fillRect(bar.x, bar.y, bar.width, 2, true);
 
   const int smallFont = uiScaleSpec().smallFontId;
-  const char* pinLabels[5] = {"SX -1", "SX +1", "DX -1", "DX +1", "Chiudi"};
+  const int lineH = renderer.getLineHeight(smallFont);
+  const int pad = 16;
+  const int labelW = 64;
+  const int btnW = 66;
+  const int gap = 6;
+  const int sepGap = 24;
+  const Rect pin0 = stickyPinRect(0);
+  const int pinRowY = pin0.y;
+  const int pinRowH = pin0.height;
+  const int labelY = pinRowY + (pinRowH - lineH) / 2;
+  const int midY = pinRowY + pinRowH / 2;
+
+  // Riga superiore: "Pin SX:" [◄ -1] [+1 ►]  |  "Pin DX:" [◄ -1] [+1 ►]  ...  [× Chiudi]
+  renderer.drawText(smallFont, bar.x + pad, labelY, "Pin SX:", true, EpdFontFamily::BOLD);
+  const int sepX = pin0.x + 2 * btnW + gap + sepGap / 2;
+  renderer.drawLine(sepX, pinRowY + 8, sepX, pinRowY + pinRowH - 8, true);
+  renderer.drawText(smallFont, bar.x + pad + labelW + 2 * btnW + gap + sepGap, labelY, "Pin DX:", true,
+                    EpdFontFamily::BOLD);
+
   for (int i = 0; i < 5; ++i) {
     const Rect r = stickyPinRect(i);
     renderer.fillRoundedRect(r.x, r.y, r.width, r.height, 4, Color::White);
-    renderer.drawRoundedRect(r.x, r.y, r.width, r.height, 2, 4, true);
-    UITheme::drawCenteredWrappedText(renderer, r, smallFont, pinLabels[i], 1, true, EpdFontFamily::BOLD,
-                                     UITheme::TextVerticalAlignment::CENTER);
+    renderer.drawRoundedRect(r.x, r.y, r.width, r.height, 1, 4, true);
+    if (i == 0 || i == 2) {
+      const char* txt = "-1";
+      const int tw = renderer.getTextWidth(smallFont, txt, EpdFontFamily::BOLD);
+      const int gx = r.x + (r.width - (10 + tw)) / 2;
+      drawMiniTriangleLeft(renderer, gx, midY, true);
+      renderer.drawText(smallFont, gx + 10, labelY, txt, true, EpdFontFamily::BOLD);
+    } else if (i == 1 || i == 3) {
+      const char* txt = "+1";
+      const int tw = renderer.getTextWidth(smallFont, txt, EpdFontFamily::BOLD);
+      const int gx = r.x + (r.width - (tw + 10)) / 2;
+      renderer.drawText(smallFont, gx, labelY, txt, true, EpdFontFamily::BOLD);
+      drawMiniTriangleRight(renderer, gx + tw + 4, midY, true);
+    } else {
+      const char* txt = "Chiudi";
+      const int tw = renderer.getTextWidth(smallFont, txt, EpdFontFamily::BOLD);
+      const int gx = r.x + (r.width - (14 + tw)) / 2;
+      drawMiniCloseX(renderer, gx + 4, midY, true);
+      renderer.drawText(smallFont, gx + 14, labelY, txt, true, EpdFontFamily::BOLD);
+    }
   }
 
+  // Riga inferiore: 4 pulsanti larghi uguali con iconcine 1-bit pulite
   const int first = std::min(rangeStart, selected);
   const int last = std::max(rangeStart, selected);
   const bool alreadyHighlighted = isRangeFullyHighlighted(first, last);
-  const char* actionLabels[4] = {alreadyHighlighted ? "Rimuovi" : "Sottolinea", "Diz. IT", "EN->IT", "Gemini"};
+  const char* actionLabels[4] = {alreadyHighlighted ? "Rimuovi" : "Sottolinea", "Dizionario IT", "Traduci EN-IT",
+                                 "Invia a Gemini"};
   for (int i = 0; i < 4; ++i) {
     const Rect r = stickyActionRect(i);
     const bool invert = (i == 0 && alreadyHighlighted);
+    const bool fgBlack = !invert;
     renderer.fillRoundedRect(r.x, r.y, r.width, r.height, 4, invert ? Color::Black : Color::White);
-    renderer.drawRoundedRect(r.x, r.y, r.width, r.height, 2, 4, true);
-    UITheme::drawCenteredWrappedText(renderer, r, smallFont, actionLabels[i], 1, !invert, EpdFontFamily::BOLD,
-                                     UITheme::TextVerticalAlignment::CENTER);
+    renderer.drawRoundedRect(r.x, r.y, r.width, r.height, 1, 4, true);
+    const int iconW = 16;
+    const int tw = renderer.getTextWidth(smallFont, actionLabels[i], EpdFontFamily::BOLD);
+    const int startX = r.x + (r.width - (iconW + tw)) / 2;
+    const int actMidY = r.y + r.height / 2;
+    const int actTextY = r.y + (r.height - lineH) / 2;
+    if (i == 0) {
+      if (alreadyHighlighted) {
+        drawMiniCloseX(renderer, startX + 5, actMidY, fgBlack);
+      } else {
+        drawMiniPencil(renderer, startX + 1, actMidY, fgBlack);
+      }
+    } else if (i == 1) {
+      drawMiniBook(renderer, startX + 1, actMidY, fgBlack);
+    } else if (i == 2) {
+      drawMiniSwap(renderer, startX + 1, actMidY, fgBlack);
+    } else {
+      drawMiniSparkle(renderer, startX + 6, actMidY, fgBlack);
+    }
+    renderer.drawText(smallFont, startX + iconW, actTextY, actionLabels[i], fgBlack, EpdFontFamily::BOLD);
   }
 
   if (!stickyToast.empty()) {

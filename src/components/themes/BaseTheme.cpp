@@ -1015,6 +1015,28 @@ void BaseTheme::drawStatusBar(GfxRenderer& renderer, const float bookProgress, c
   }
 
   // Draw Clock (any board whose RTC probe succeeded)
+#if FREEINK_DEVICE_STICKY
+  // Su Sticky mostra sempre l'ora accanto alla batteria (a sinistra se non impostata a destra).
+  const bool stickyClockOn = halClock.isAvailable() && (sb.showsClock() || sb.showBattery);
+  const auto effectiveClockMode = (sb.clockMode == CrossPointSettings::STATUS_BAR_CLOCK_RIGHT)
+                                      ? CrossPointSettings::STATUS_BAR_CLOCK_RIGHT
+                                      : CrossPointSettings::STATUS_BAR_CLOCK_LEFT;
+  if (stickyClockOn) {
+    char timeBuf[9];
+    if (halClock.formatTime(timeBuf, sizeof(timeBuf), sb.clock12h)) {
+      int clockTextWidth = renderer.getTextWidth(SMALL_FONT_ID, timeBuf);
+      int clockX = 0;
+      if (effectiveClockMode == CrossPointSettings::STATUS_BAR_CLOCK_LEFT) {
+        clockX = leftClusterX + leftClusterWidth + (leftClusterWidth > 0 ? 10 : 0);
+        leftClusterWidth += clockTextWidth + 10;
+      } else {
+        clockX = rightClusterX - rightClusterWidth - (rightClusterWidth > 0 ? 10 : 0) - clockTextWidth;
+        rightClusterWidth += clockTextWidth + 10;
+      }
+      renderer.drawText(SMALL_FONT_ID, clockX, textY, timeBuf);
+    }
+  }
+#else
   if (sb.showsClock() && halClock.isAvailable()) {
     char timeBuf[9];
     if (halClock.formatTime(timeBuf, sizeof(timeBuf), sb.clock12h)) {
@@ -1031,6 +1053,7 @@ void BaseTheme::drawStatusBar(GfxRenderer& renderer, const float bookProgress, c
       renderer.drawText(SMALL_FONT_ID, clockX, textY, timeBuf);
     }
   }
+#endif
 
   // Draw Bookmark
   if (showStatusBarTextLane && isPageBookmarked) {

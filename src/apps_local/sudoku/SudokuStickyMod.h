@@ -28,6 +28,35 @@ enum class Diff : uint8_t {
   VeryHard = 1,  // Level::Expert nativo (Triple, X-Wing, XY-Wing, Swordfish)
   Extreme = 2,   // Pack verificato offline (soluzione unica, SE 7+)
 };
+enum class DigitFont : uint8_t {
+  Sans = 0,      // Noto Sans (morbido, arrotondato, 1 e 7 ben distinti)
+  Serif = 1,     // Noto Serif 1-bit (leggero, pulito, classico)
+  Classico = 2,  // Instrument Serif 1-bit (editoriale slanciato)
+  Minimal = 3,   // Tratti geometrici ultra-sottili 1-bit
+};
+constexpr int kDigitFontCount = 4;
+
+constexpr DigitFont clampDigitFont(const int raw) {
+  if (raw == 1) return DigitFont::Serif;
+  if (raw == 2) return DigitFont::Classico;
+  if (raw == 3) return DigitFont::Minimal;
+  return DigitFont::Sans;
+}
+
+constexpr const char* digitFontLabel(const DigitFont f) {
+  switch (f) {
+    case DigitFont::Sans:
+      return "SANS";
+    case DigitFont::Serif:
+      return "SERIF";
+    case DigitFont::Classico:
+      return "CLASSICO";
+    case DigitFont::Minimal:
+      return "MINIMAL";
+  }
+  return "SANS";
+}
+
 constexpr int kDiffCount = 3;
 constexpr int kMaxSavedTimes = 100;
 

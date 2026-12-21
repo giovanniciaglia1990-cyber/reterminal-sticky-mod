@@ -1429,14 +1429,8 @@ void loop() {
   handleSlideSwitch();
   halTiltSensor.update(SETTINGS.tiltPageTurn, SETTINGS.orientation, activityManager.isReaderActivity());
 #if FREEINK_DEVICE_STICKY
-  {
-    uint8_t nextOrient = SETTINGS.orientation;
-    if (halTiltSensor.updateLandscapeFlip180(SETTINGS.imuAutoRotate != 0, activityManager.isReaderActivity(),
-                                             SETTINGS.orientation, nextOrient)) {
-      SETTINGS.orientation = nextOrient;
-      SETTINGS.saveToFile();
-    }
-  }
+  // Orientamento bloccato in lettura (nessuna rotazione automatica da IMU):
+  // l'utente ruota manualmente di 180° dal Menu Lettore quando preferisce.
 #endif
 
   // Under the render lock, so a step never overlaps the themes' gauge reads.

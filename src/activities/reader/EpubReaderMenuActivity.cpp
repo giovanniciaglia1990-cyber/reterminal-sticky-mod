@@ -143,6 +143,18 @@ void EpubReaderMenuActivity::activateIndex(const int index) {
 
   const auto selectedAction = menuItems[index].action;
   if (selectedAction == MenuAction::ROTATE_SCREEN) {
+#if FREEINK_DEVICE_STICKY
+    // Rotazione manuale rapida di 180° tra i due orientamenti orizzontali (tasti UP/DOWN invertiti automaticamente).
+    pendingOrientation = (pendingOrientation == CrossPointSettings::ORIENTATION::LANDSCAPE_CCW)
+                             ? CrossPointSettings::ORIENTATION::LANDSCAPE_CW
+                             : CrossPointSettings::ORIENTATION::LANDSCAPE_CCW;
+    SETTINGS.sideButtonFollowOrientation = 1;
+    SETTINGS.saveToFile();
+    ReaderUtils::applyOrientation(renderer, pendingOrientation);
+    app.setDevice(uiTarget.deviceContext());
+    requestUpdate(true);
+    return;
+#else
     optionPopup.show(StrId::STR_ORIENTATION, orientationLabels.data(), static_cast<int>(orientationLabels.size()),
                      pendingOrientation, [this](int idx) {
                        pendingOrientation = idx;
@@ -155,6 +167,7 @@ void EpubReaderMenuActivity::activateIndex(const int index) {
                      });
     requestUpdate();
     return;
+#endif
   }
 
   if (selectedAction == MenuAction::AUTO_PAGE_TURN) {
@@ -243,7 +256,12 @@ void EpubReaderMenuActivity::buildScreen(UiScreen& screen) {
   for (size_t i = 0; i < menuItems.size(); i++) {
     const auto action = menuItems[i].action;
     if (action == MenuAction::ROTATE_SCREEN) {
+#if FREEINK_DEVICE_STICKY
+      menuRowItems[i].label = "Ruota 180°";
+      menuRowItems[i].value = (pendingOrientation == CrossPointSettings::ORIENTATION::LANDSCAPE_CCW) ? "Tasti sotto" : "Tasti sopra";
+#else
       menuRowItems[i].value = I18N.get(orientationLabels[pendingOrientation]);
+#endif
     } else if (action == MenuAction::AUTO_PAGE_TURN) {
       menuRowItems[i].value = pageTurnLabels[selectedPageTurnOption];
     } else if (action == MenuAction::NIGHT_MODE) {

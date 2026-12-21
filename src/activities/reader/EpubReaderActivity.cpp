@@ -1511,6 +1511,12 @@ bool EpubReaderActivity::launchKOReaderSync() {
 }
 
 void EpubReaderActivity::applyInitialOrientation() {
+#if FREEINK_DEVICE_STICKY
+  // E-Reader apre sempre in orizzontale con i tasti fisici in alto e resta bloccato così
+  // (ruotabile manualmente di 180° dal Menu Lettore con inversione automatica UP/DOWN).
+  SETTINGS.orientation = CrossPointSettings::ORIENTATION::LANDSCAPE_CW;
+  SETTINGS.sideButtonFollowOrientation = 1;
+#endif
   ReaderActivity::applyInitialOrientation();
   appliedOrientation = SETTINGS.orientation;
 }

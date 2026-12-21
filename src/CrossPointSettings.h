@@ -356,8 +356,9 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   uint8_t wakeGuardSeconds = 3;
   // Auto-Sync Wi-Fi allo spegnimento da lettura (timeout breve 4-5s, default ON).
   uint8_t autoSyncOnSleep = 1;
-  // Ribaltamento 180° tramite accelerometro IMU LSM6DS3TR-C (default ON).
-  uint8_t imuAutoRotate = 1;
+  // Ribaltamento 180° automatico disattivato di default (bloccato in orizzontale con tasti in alto;
+  // disponibile manualmente dal Menu Lettore).
+  uint8_t imuAutoRotate = 0;
   // E-ink refresh frequency (default 15 pages)
   uint8_t refreshFrequency = REFRESH_15;
   uint8_t hyphenationEnabled = 0;

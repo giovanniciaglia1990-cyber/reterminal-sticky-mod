@@ -9,6 +9,7 @@
 #include <cstdlib>
 #include <cstring>
 
+#include "../../fontIds.h"
 #include "../Shelf.h"
 #include "../ui/Toybox.h"
 #include "../ui/ToyboxFonts.h"
@@ -216,6 +217,10 @@ void SudokuActivity::loadState() {
       !takeRun(marks, sk::kCells * 3)) {
     return;
   }
+  long savedDigitFont = 0;
+  if (nextLong(savedDigitFont)) {
+    digitFont = ss::clampDigitFont(static_cast<int>(savedDigitFont));
+  }
 
   auto restored = makeUniqueNoThrow<sk::Game>();
   if (!restored) return;
@@ -299,7 +304,8 @@ void SudokuActivity::saveState() {
     buffer[used++] = kHex[(mask >> 4) & 0xF];
     buffer[used++] = kHex[mask & 0xF];
   }
-  buffer[used++] = '\n';
+  used += std::snprintf(buffer.get() + used, static_cast<size_t>(kStateBytes - used), "\n%d\n",
+                        static_cast<int>(digitFont));
   buffer[used] = '\0';
   Storage.writeFile(kStatePath, String(buffer.get()));
 #endif
@@ -461,6 +467,12 @@ void SudokuActivity::loop() {
         return;
       }
     }
+    if (sui::hitRect(sui::menuFontRect(device), tapX, tapY)) {
+      digitFont = ss::clampDigitFont((static_cast<int>(digitFont) + 1) % ss::kDigitFontCount);
+      saveState();
+      requestFastOrFull(false);
+      return;
+    }
     if (ss::canResume(hasGame, game, activeDiff, menuDiff) && sui::hitRect(sui::menuResumeRect(device), tapX, tapY)) {
       inputState.showClock = false;
       goTo(sk::Screen::Board, true);
@@ -486,6 +498,60 @@ void SudokuActivity::loop() {
   }
 }
 
+void SudokuActivity::renderBoardDigits(const freeink::ui::DeviceContext& device) const {
+  if (digitFont == ss::DigitFont::Minimal || generating) return;
+  int bigFontId = NOTOSANS_18_FONT_ID;
+  int noteFontId = UI_10_FONT_ID;
+  EpdFontFamily::Style bigStyle = EpdFontFamily::REGULAR;
+  EpdFontFamily::Style noteStyle = EpdFontFamily::REGULAR;
+  if (digitFont == ss::DigitFont::Serif) {
+    bigFontId = toybox::kReadingBoldFontId;
+    noteFontId = toybox::kReadingSmallFontId;
+  } else if (digitFont == ss::DigitFont::Classico) {
+    bigFontId = toybox::kSerifTitleFontId;
+    noteFontId = toybox::kSerifSmallFontId;
+  }
+  const int bigLineH = renderer.getLineHeight(bigFontId);
+  const int noteLineH = renderer.getLineHeight(noteFontId);
+
+  for (int cell = 0; cell < sk::kCells; ++cell) {
+    const auto box = sui::cellRect(device, cell);
+    const uint8_t value = sk::valueAt(game, cell);
+    if (value != 0) {
+      char txt[2] = {static_cast<char>('0' + value), '\0'};
+      const int tw = renderer.getTextWidth(bigFontId, txt, bigStyle);
+      const int tx = box.x + (box.width - tw) / 2;
+      const int ty = box.y + (box.height - bigLineH) / 2;
+      renderer.drawText(bigFontId, tx, ty, txt, true, bigStyle);
+    } else if (game.note[cell] != 0) {
+      const int inset = 4;
+      const int side = (box.width - 2 * inset) / 3;
+      for (int digit = 1; digit <= sk::kSize; ++digit) {
+        if (!(game.note[cell] & sk::bitFor(digit))) continue;
+        const int col = (digit - 1) % 3;
+        const int row = (digit - 1) / 3;
+        char txt[2] = {static_cast<char>('0' + digit), '\0'};
+        const int tw = renderer.getTextWidth(noteFontId, txt, noteStyle);
+        const int tx = box.x + inset + col * side + (side - tw) / 2;
+        const int ty = box.y + inset + row * side + (side - noteLineH) / 2;
+        renderer.drawText(noteFontId, tx, ty, txt, true, noteStyle);
+      }
+    }
+  }
+
+  for (int i = 0; i < 10; ++i) {
+    const int digit = sui::padKeyValue(i);
+    if (digit == 0) continue;
+    const auto key = sui::padKeyRect(device, i);
+    const bool active = inputState.activeNum == digit;
+    char txt[2] = {static_cast<char>('0' + digit), '\0'};
+    const int tw = renderer.getTextWidth(bigFontId, txt, bigStyle);
+    const int tx = key.x + (key.width - tw) / 2;
+    const int ty = key.y + (key.height - bigLineH) / 2;
+    renderer.drawText(bigFontId, tx, ty, txt, !active, bigStyle);
+  }
+}
+
 void SudokuActivity::render(RenderLock&&) {
   namespace fui = freeink::ui;
 
@@ -501,6 +567,7 @@ void SudokuActivity::render(RenderLock&&) {
       sui::MenuModel model;
       model.menuDiff = menuDiff;
       model.activeDiff = activeDiff;
+      model.digitFont = digitFont;
       model.hasGame = hasGame;
       model.game = &game;
       model.records = &records;
@@ -512,8 +579,11 @@ void SudokuActivity::render(RenderLock&&) {
       model.game = &game;
       model.diff = activeDiff;
       model.input = inputState;
+      model.digitFont = digitFont;
       model.generating = generating;
+      model.drawExternalDigits = (digitFont != ss::DigitFont::Minimal);
       sui::buildBoard(surface, model);
+      renderBoardDigits(device);
       break;
     }
     case sk::Screen::Result:

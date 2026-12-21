@@ -3281,16 +3281,25 @@ void ChapterHtmlSlimParser::makePages(const bool includeLastLine, const bool par
     if (!paragraphEnd) return;
 
     // Apply bottom spacing after the paragraph (stored in pixels)
+    int paragraphGap = 0;
     if (blockStyle.marginBottom > 0) {
-      currentPageNextY += blockStyle.marginBottom;
+      paragraphGap += blockStyle.marginBottom;
     }
     if (blockStyle.paddingBottom > 0) {
-      currentPageNextY += blockStyle.paddingBottom;
+      paragraphGap += blockStyle.paddingBottom;
     }
 
     // Extra paragraph spacing if enabled (default behavior)
     if (extraParagraphSpacing) {
-      currentPageNextY += lineHeight / 2;
+      paragraphGap += lineHeight / 2;
     }
+#if FREEINK_DEVICE_STICKY
+    // Limite distanza tra paragrafi su Sticky: massimo 1,5 righe totali (<= mezza riga vuota extra).
+    const int maxParagraphGap = lineHeight / 2;
+    if (paragraphGap > maxParagraphGap) {
+      paragraphGap = maxParagraphGap;
+    }
+#endif
+    currentPageNextY += paragraphGap;
   }
 }

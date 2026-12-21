@@ -44,6 +44,7 @@ class SudokuActivity final : public Activity {
   void saveState();
   void tickClock();
   void requestFastOrFull(bool forceFull = false);
+  void renderBoardDigits(const freeink::ui::DeviceContext& device) const;
   uint32_t surfaceMeaning() const override;
 
   sudoku::Screen screen = sudoku::Screen::Menu;
@@ -53,6 +54,7 @@ class SudokuActivity final : public Activity {
 
   sudoku_sticky::Diff activeDiff = sudoku_sticky::Diff::Hard;
   sudoku_sticky::Diff menuDiff = sudoku_sticky::Diff::Hard;
+  sudoku_sticky::DigitFont digitFont = sudoku_sticky::DigitFont::Sans;
   sudoku_sticky::InputState inputState{};
   bool hasGame = false;
 
