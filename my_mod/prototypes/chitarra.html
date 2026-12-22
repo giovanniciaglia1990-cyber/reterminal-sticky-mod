@@ -1,0 +1,2241 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>reTerminal Sticky Mod — Il Cantatore (Prototipo UX 480×800)</title>
+  <style>
+    :root {
+      --bg-page: #1e1f1c;
+      --panel-bg: #292a26;
+      --panel-border: #3d3e38;
+      --panel-text: #ecebe4;
+      --panel-muted: #a6a49a;
+      --accent: #d9d6c8;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--bg-page);
+      color: var(--panel-text);
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 18px 14px 36px;
+      gap: 16px;
+    }
+
+    .app-header {
+      width: 100%;
+      max-width: 980px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 8px 18px;
+      border-bottom: 1px solid var(--panel-border);
+      padding-bottom: 10px;
+    }
+    .app-header h1 {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+    }
+    .app-header p {
+      margin: 0;
+      font-size: 12.5px;
+      color: var(--panel-muted);
+    }
+
+    .stage {
+      width: 100%;
+      max-width: 980px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      align-items: flex-start;
+      gap: 24px;
+    }
+
+    /* Cornice hardware reTerminal Sticky (scala responsive, logica 480x800 esatta) */
+    .device-column {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .device-shell {
+      background: #121210;
+      border: 2px solid #3c3d37;
+      border-radius: 22px;
+      padding: 18px 16px 22px;
+      box-shadow: 0 18px 42px rgba(0, 0, 0, 0.55);
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .device-bezel-label {
+      width: 100%;
+      display: flex;
+      justify-content: space-between;
+      font-size: 10px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: #6b6b63;
+      padding: 0 6px;
+    }
+
+    .viewport-scaler {
+      position: relative;
+      overflow: hidden;
+      border: 2px solid #090908;
+      border-radius: 4px;
+      background: #f2f1eb;
+    }
+
+    /* Schermo logico esatto 480x800 */
+    .eink {
+      --white: #f2f1eb;
+      --black: #141412;
+      width: 480px;
+      height: 800px;
+      transform-origin: top left;
+      background: var(--white);
+      color: var(--black);
+      position: relative;
+      overflow: hidden;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
+    .eink.night {
+      --white: #141412;
+      --black: #f2f1eb;
+    }
+
+    /* Flash simulati e-ink SSD2677 */
+    @keyframes fullFlash {
+      0%   { opacity: 0; background: #141412; }
+      22%  { opacity: 0.92; background: #141412; }
+      54%  { opacity: 0.85; background: #f2f1eb; }
+      100% { opacity: 0; background: transparent; }
+    }
+    .flash-full {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 90;
+      animation: fullFlash 0.55s ease-in-out forwards;
+    }
+    @keyframes partFlash {
+      0%   { filter: invert(0.35); }
+      50%  { filter: invert(0.12); }
+      100% { filter: invert(0); }
+    }
+    .flash-partial {
+      animation: partFlash 0.14s steps(2, end);
+    }
+
+    /* Font 0..3 mappati sullo schermo e-ink */
+    .font-0 { font-family: Georgia, "Times New Roman", serif; font-weight: 400; letter-spacing: 0; }
+    .font-1 { font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; font-weight: 400; letter-spacing: 0; }
+    .font-2 { font-family: "Palatino Linotype", "Book Antiqua", Georgia, serif; font-weight: 300; letter-spacing: -0.015em; }
+    .font-3 { font-family: "Trebuchet MS", "Segoe UI", Verdana, sans-serif; font-weight: 400; letter-spacing: 0.01em; }
+
+    /* Pattern 1-bit dither/tratteggio per font selezionato */
+    .hatch-selected {
+      background-color: var(--black);
+      color: var(--white);
+      background-image: repeating-linear-gradient(
+        -45deg,
+        var(--black),
+        var(--black) 4px,
+        #3a3a35 4px,
+        #3a3a35 6px
+      );
+      border-color: var(--black);
+    }
+    .eink.night .hatch-selected {
+      background-color: var(--black);
+      color: var(--white);
+      background-image: repeating-linear-gradient(
+        -45deg,
+        var(--black),
+        var(--black) 4px,
+        #c8c6bc 4px,
+        #c8c6bc 6px
+      );
+    }
+
+    /* ---------- SCREEN 1: HOME ---------- */
+    .home-screen {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      background: var(--white);
+    }
+    .home-header {
+      height: 78px;
+      background: var(--black);
+      color: var(--white);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 22px;
+      flex-shrink: 0;
+    }
+    .home-title {
+      font-size: 28px;
+      font-weight: 800;
+      letter-spacing: 0.05em;
+    }
+    .home-guitar-deco {
+      width: 54px;
+      height: 54px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border: 2px solid var(--white);
+      border-radius: 6px;
+      pointer-events: none; /* solo decorativa */
+    }
+    .home-list {
+      flex: 1;
+      padding: 14px 20px 8px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .artist-row {
+      font-size: 22px;
+      font-weight: 800;
+      color: var(--black);
+      padding: 14px 4px 4px;
+      line-height: 1.15;
+      border-bottom: 1px solid var(--black);
+      margin-bottom: 2px;
+    }
+    .artist-row:first-child { padding-top: 6px; }
+    .song-row {
+      width: 100%;
+      text-align: left;
+      background: transparent;
+      border: none;
+      border-bottom: 1px dotted rgba(20, 20, 18, 0.35);
+      color: var(--black);
+      font-family: inherit;
+      font-size: 19px;
+      font-weight: 500;
+      padding: 11px 8px 11px 16px;
+      cursor: pointer;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .eink.night .song-row { border-bottom-color: rgba(242, 241, 235, 0.35); }
+    .song-row:active {
+      background: var(--black);
+      color: var(--white);
+    }
+    .song-row .capo-tag {
+      font-size: 12px;
+      font-weight: 700;
+      padding: 2px 6px;
+      border: 1.5px solid currentColor;
+      border-radius: 3px;
+      letter-spacing: 0.03em;
+    }
+    .home-pager {
+      height: 36px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 20px;
+      font-size: 15px;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+    .pager-btn {
+      background: var(--white);
+      color: var(--black);
+      border: 2px solid var(--black);
+      border-radius: 4px;
+      width: 46px;
+      height: 28px;
+      font-size: 14px;
+      font-weight: 800;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .pager-btn:disabled {
+      opacity: 0.3;
+      cursor: default;
+    }
+    .home-footer {
+      height: 122px; /* 58px pulsante + 64px margine swipe Home */
+      padding: 10px 24px 62px;
+      border-top: 2px solid var(--black);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .sync-btn {
+      width: 100%;
+      height: 48px;
+      background: var(--white);
+      color: var(--black);
+      border: 2.5px solid var(--black);
+      border-radius: 6px;
+      font-family: inherit;
+      font-size: 17px;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      cursor: pointer;
+    }
+    .sync-btn:active {
+      background: var(--black);
+      color: var(--white);
+    }
+
+    /* ---------- SCREEN 2: SONG ---------- */
+    .song-screen {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      background: var(--white);
+    }
+    .song-left {
+      width: 372px;
+      height: 800px;
+      display: flex;
+      flex-direction: column;
+      border-right: 2px solid var(--black);
+      flex-shrink: 0;
+    }
+    .chords-box {
+      padding: 10px 12px 9px;
+      border-bottom: 2px dashed var(--black);
+      flex-shrink: 0;
+      overflow: hidden;
+    }
+    .song-heading {
+      font-weight: 800;
+      line-height: 1.12;
+      margin: 0 0 4px 0;
+      color: var(--black);
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 8px;
+    }
+    .song-heading-meta {
+      font-size: 11px;
+      font-weight: 700;
+      white-space: nowrap;
+      border: 1.5px solid var(--black);
+      padding: 1px 4px;
+      border-radius: 2px;
+    }
+    .chord-section-line {
+      color: var(--black);
+      margin: 0;
+      word-break: break-word;
+    }
+    .chord-section-label {
+      font-weight: 800;
+    }
+
+    .lyrics-area {
+      flex: 1;
+      position: relative;
+      padding: 10px 12px 60px; /* 60px bottom safe area sopra swipe Home */
+      overflow: hidden;
+      cursor: pointer;
+    }
+    .lyrics-lines {
+      width: 348px;
+      height: 100%;
+      overflow: hidden;
+    }
+    .lyric-line {
+      color: var(--black);
+      white-space: pre;
+      display: block;
+    }
+    .lyrics-page-indicator {
+      position: absolute;
+      right: 12px;
+      bottom: 62px;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--black);
+      background: var(--white);
+      padding: 1px 5px;
+      border: 1px solid var(--black);
+      border-radius: 2px;
+      pointer-events: none;
+    }
+
+    /* Colonna destra: GUI/UKE + Diagrammi + Ingranaggio */
+    .song-right {
+      width: 108px;
+      height: 800px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 8px 6px 60px; /* 60px margine swipe Home */
+      gap: 6px;
+      flex-shrink: 0;
+    }
+    .inst-toggle {
+      width: 92px;
+      height: 44px;
+      border: 2.5px solid var(--black);
+      border-radius: 5px;
+      background: var(--black);
+      color: var(--white);
+      font-family: inherit;
+      font-size: 16px;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .inst-toggle:active {
+      background: var(--white);
+      color: var(--black);
+    }
+    .diagrams-wrap {
+      flex: 1;
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      gap: 4px;
+      overflow: hidden;
+      padding: 2px 0;
+    }
+    .diagram-arrow {
+      width: 92px;
+      height: 28px;
+      border: 2px solid var(--black);
+      border-radius: 4px;
+      background: var(--white);
+      color: var(--black);
+      font-size: 14px;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .diagram-arrow:disabled {
+      opacity: 0.25;
+      cursor: default;
+    }
+    .diagram-arrow:active:not(:disabled) {
+      background: var(--black);
+      color: var(--white);
+    }
+    .diagram-list {
+      flex: 1;
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      gap: 4px;
+      padding-top: 2px;
+    }
+    .chord-card {
+      width: 96px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 3px 0 2px;
+      background: transparent;
+      border: 1.5px solid transparent;
+      border-radius: 4px;
+      color: var(--black);
+      cursor: pointer;
+      font-family: inherit;
+    }
+    .chord-card:active {
+      border-color: var(--black);
+      background: rgba(20, 20, 18, 0.08);
+    }
+    .chord-card-name {
+      font-size: 15px;
+      font-weight: 800;
+      line-height: 1.05;
+      margin-bottom: 1px;
+    }
+    .gear-btn {
+      width: 92px;
+      height: 50px;
+      border: 2.5px solid var(--black);
+      border-radius: 5px;
+      background: var(--white);
+      color: var(--black);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .gear-btn:active {
+      background: var(--black);
+      color: var(--white);
+    }
+
+    /* ---------- SCREEN 3: IMPOSTAZIONI SONG ---------- */
+    .settings-screen {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      background: var(--white);
+      padding: 16px 20px 62px; /* 62px margine swipe Home */
+      gap: 14px;
+      overflow: hidden;
+    }
+    .settings-header {
+      border-bottom: 2.5px solid var(--black);
+      padding-bottom: 8px;
+    }
+    .settings-header h2 {
+      margin: 0;
+      font-size: 25px;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+    }
+    .settings-sub {
+      font-size: 14px;
+      font-weight: 600;
+      opacity: 0.78;
+      margin-top: 2px;
+    }
+    .setting-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .setting-label {
+      font-size: 18px;
+      font-weight: 700;
+    }
+    .stepper {
+      display: inline-flex;
+      align-items: center;
+      border: 2px solid var(--black);
+      border-radius: 5px;
+      overflow: hidden;
+      background: var(--white);
+    }
+    .step-btn {
+      width: 48px;
+      height: 44px;
+      background: var(--white);
+      color: var(--black);
+      border: none;
+      font-size: 24px;
+      font-weight: 700;
+      cursor: pointer;
+      font-family: inherit;
+    }
+    .step-btn:active {
+      background: var(--black);
+      color: var(--white);
+    }
+    .step-val {
+      min-width: 64px;
+      height: 44px;
+      border-left: 2px solid var(--black);
+      border-right: 2px solid var(--black);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 19px;
+      font-weight: 800;
+      background: var(--white);
+      color: var(--black);
+      cursor: pointer;
+    }
+    .font-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+    }
+    .font-btn {
+      height: 54px;
+      border: 2px solid var(--black);
+      border-radius: 5px;
+      background: var(--white);
+      color: var(--black);
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 1px;
+    }
+    .font-btn small {
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+    }
+    .preview-label {
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      margin-bottom: -8px;
+      opacity: 0.78;
+    }
+    /* Larghezza interna ESATTA 348px come la colonna testo reale */
+    .preview-box {
+      width: 372px; /* 348px contenuti + 2*12px padding */
+      padding: 8px 12px;
+      border: 2px solid var(--black);
+      border-radius: 4px;
+      background: var(--white);
+      color: var(--black);
+      overflow: hidden;
+      align-self: center;
+    }
+    .preview-box.chords-preview {
+      max-height: 150px;
+    }
+    .preview-box.lyrics-preview {
+      max-height: 138px;
+    }
+    .key-hint {
+      font-size: 13px;
+      font-weight: 700;
+      text-align: right;
+      margin-top: -8px;
+    }
+    .done-btn {
+      margin-top: auto;
+      width: 100%;
+      height: 50px;
+      background: var(--black);
+      color: var(--white);
+      border: 2.5px solid var(--black);
+      border-radius: 6px;
+      font-family: inherit;
+      font-size: 18px;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      cursor: pointer;
+    }
+    .done-btn:active {
+      background: var(--white);
+      color: var(--black);
+    }
+
+    /* ---------- OVERLAY: SYNC / PAUSA / SLEEP ---------- */
+    .overlay-screen {
+      position: absolute;
+      inset: 0;
+      z-index: 60;
+      background: var(--white);
+      color: var(--black);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 30px 28px 66px;
+      text-align: center;
+      gap: 16px;
+    }
+    .overlay-box {
+      width: 100%;
+      border: 3px solid var(--black);
+      border-radius: 8px;
+      padding: 20px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      text-align: left;
+    }
+    .mono-url {
+      font-family: ui-monospace, Menlo, monospace;
+      font-size: 16px;
+      font-weight: 700;
+      border: 2px dashed var(--black);
+      padding: 8px 10px;
+      text-align: center;
+    }
+    .overlay-btn {
+      width: 100%;
+      height: 48px;
+      border: 2.5px solid var(--black);
+      border-radius: 6px;
+      background: var(--black);
+      color: var(--white);
+      font-family: inherit;
+      font-size: 17px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .overlay-btn.secondary {
+      background: var(--white);
+      color: var(--black);
+    }
+
+    /* ---------- OVERLAY GUIDE GESTURE GLOBALI ---------- */
+    .gesture-guides {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 50;
+    }
+    .guide-zone {
+      position: absolute;
+      border: 2px dashed rgba(210, 40, 40, 0.85);
+      background: rgba(210, 40, 40, 0.08);
+      color: #a01414;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 4px;
+    }
+
+    /* ---------- PANNELLO CONTROLLI HARDWARE ESTERNI ---------- */
+    .side-panel {
+      flex: 1;
+      min-width: 280px;
+      max-width: 390px;
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      border-radius: 12px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .side-panel h2 {
+      margin: 0;
+      font-size: 14px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--accent);
+    }
+    .hw-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .hw-btn {
+      background: #1c1d1a;
+      color: var(--panel-text);
+      border: 1px solid #4d4e47;
+      border-radius: 7px;
+      padding: 10px 8px;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+      text-align: center;
+    }
+    .hw-btn:hover { background: #33342e; }
+    .hw-btn:active { background: #ecebe4; color: #141412; }
+    .hw-btn small { font-size: 10px; color: var(--panel-muted); font-weight: 500; }
+    .hw-btn.wide { grid-column: span 2; }
+    .hw-btn.active { background: #ecebe4; color: #141412; }
+    .hw-btn.active small { color: #3a3a35; }
+
+    .status-log {
+      background: #181916;
+      border: 1px solid var(--panel-border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-family: ui-monospace, Menlo, monospace;
+      font-size: 11.5px;
+      line-height: 1.45;
+      color: #d6d4c8;
+      min-height: 64px;
+    }
+    .notes-list {
+      margin: 0;
+      padding-left: 16px;
+      font-size: 12px;
+      line-height: 1.5;
+      color: var(--panel-muted);
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .notes-list strong { color: var(--panel-text); }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <header class="app-header">
+    <div>
+      <h1>IL CANTATORE — Prototipo UX Interattivo (480×800 E-Ink)</h1>
+      <p>reTerminal Sticky Mod · Branch <code>xteink</code> · Applicazioni → Il Cantatore · Spec: <code>my_mod/specs/chitarra.md</code></p>
+    </div>
+    <p id="scaleInfo" style="font-family: ui-monospace, Menlo, monospace;">Scala 1:1</p>
+  </header>
+
+  <main class="stage">
+    <section class="device-column">
+      <div class="device-shell">
+        <div class="device-bezel-label">
+          <span>Seeed reTerminal Sticky</span>
+          <span>SSD2677 · 480×800</span>
+        </div>
+
+        <div class="viewport-scaler" id="scaler">
+          <div class="eink" id="eink">
+            <!-- SCREEN 1: HOME -->
+            <div class="home-screen" id="screenHome">
+              <div class="home-header">
+                <div class="home-title">IL CANTATORE</div>
+                <!-- Icona chitarra SOLO decorativa e SOLO in Home -->
+                <div class="home-guitar-deco" aria-hidden="true">
+                  <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M20.5 3.5l-4.5 4.5" />
+                    <path d="M18.8 1.8l3.4 3.4" />
+                    <circle cx="11.5" cy="12.5" r="2" />
+                    <path d="M14.2 6.2l3.6 3.6-2.4 2.4c.5 1.7.1 3.7-1.3 5.1l-1.5 1.5a4.6 4.6 0 0 1-6.5 0l-.9-.9a4.6 4.6 0 0 1 0-6.5l1.5-1.5c1.4-1.4 3.4-1.8 5.1-1.3l2.4-2.4z" />
+                    <line x1="6.4" y1="15.8" x2="8.2" y2="17.6" />
+                  </svg>
+                </div>
+              </div>
+
+              <div class="home-list" id="homeList"></div>
+
+              <div class="home-pager hidden" id="homePager">
+                <button class="pager-btn" id="homePrevBtn" title="Pagina elenco precedente">◄</button>
+                <span id="homePageText">1 / 2</span>
+                <button class="pager-btn" id="homeNextBtn" title="Pagina elenco successiva">►</button>
+              </div>
+
+              <div class="home-footer">
+                <button class="sync-btn" id="syncBtn">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+                    <polyline points="21 3 21 9 15 9" />
+                  </svg>
+                  <span>SINCRONIZZA</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- SCREEN 2: SONG -->
+            <div class="song-screen hidden" id="screenSong">
+              <div class="song-left">
+                <div class="chords-box" id="chordsBox"></div>
+                <div class="lyrics-area" id="lyricsArea" title="Tocca la zona centrale per avanzare pagina">
+                  <div class="lyrics-lines" id="lyricsLines"></div>
+                  <div class="lyrics-page-indicator" id="lyricsPageInd">1/1</div>
+                </div>
+              </div>
+
+              <div class="song-right" id="songRight">
+                <button class="inst-toggle" id="instToggle">GUI</button>
+                <div class="diagrams-wrap" id="diagramsWrap">
+                  <button class="diagram-arrow hidden" id="diagPrevBtn" aria-label="Accordi precedenti">▲</button>
+                  <div class="diagram-list" id="diagramList"></div>
+                  <button class="diagram-arrow hidden" id="diagNextBtn" aria-label="Accordi successivi">▼</button>
+                </div>
+                <button class="gear-btn" id="gearBtn" aria-label="Impostazioni canzone">
+                  <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="12" r="3.2" />
+                    <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09c-.658.003-1.25.396-1.51 1z" />
+                  </svg>
+                </button>
+              </div>
+            </div>
+
+            <!-- SCREEN 3: IMPOSTAZIONI SONG -->
+            <div class="settings-screen hidden" id="screenSettings">
+              <div class="settings-header">
+                <h2>IMPOSTAZIONI</h2>
+                <div class="settings-sub" id="settingsSongSub">—</div>
+              </div>
+
+              <div class="setting-row">
+                <span class="setting-label">Dimensione testo</span>
+                <div class="stepper">
+                  <button class="step-btn" id="sizeMinus">−</button>
+                  <span class="step-val" id="sizeVal">11</span>
+                  <button class="step-btn" id="sizePlus">+</button>
+                </div>
+              </div>
+
+              <div style="display:flex; flex-direction:column; gap:8px;">
+                <span class="setting-label">Font</span>
+                <div class="font-grid" id="fontGrid">
+                  <button class="font-btn font-0" data-font="0"><span>Aa</span><small>SERIF</small></button>
+                  <button class="font-btn font-1" data-font="1"><span>Aa</span><small>SANS</small></button>
+                  <button class="font-btn font-2" data-font="2"><span>Aa</span><small>THIN</small></button>
+                  <button class="font-btn font-3" data-font="3"><span>Aa</span><small>SEMPL.</small></button>
+                </div>
+              </div>
+
+              <div class="preview-label">Preview testo (larghezza reale 348 px · rientro 2 spazi)</div>
+              <div class="preview-box lyrics-preview" id="previewLyrics"></div>
+
+              <div class="setting-row">
+                <span class="setting-label">Tonalità <small style="font-size:12px;opacity:.7;">(semitoni)</small></span>
+                <div class="stepper">
+                  <button class="step-btn" id="keyMinus">−</button>
+                  <span class="step-val" id="keyVal" title="Tocca per riportare a 0">0</span>
+                  <button class="step-btn" id="keyPlus">+</button>
+                </div>
+              </div>
+              <div class="key-hint" id="keyHint">Originale: —</div>
+
+              <div class="preview-label">Preview sequenza accordi (interlinea proporzionata)</div>
+              <div class="preview-box chords-preview" id="previewChords"></div>
+
+              <button class="done-btn" id="settingsDoneBtn">✓ FATTO</button>
+            </div>
+
+            <!-- OVERLAY: SINCRONIZZAZIONE WI-FI (OPZIONE A) -->
+            <div class="overlay-screen hidden" id="overlaySync">
+              <div style="font-size:24px; font-weight:800; letter-spacing:0.05em;">SINCRONIZZA BRANI</div>
+              <div class="overlay-box">
+                <div style="font-size:14px; font-weight:700;">Wi-Fi locale attivo (Opzione A)</div>
+                <div style="font-size:13px;">Apri dal PC Windows 11 e carica i file <strong>.cho</strong> in <strong>/chitarra/</strong>:</div>
+                <div class="mono-url">http://crosspoint.local</div>
+                <div style="font-size:12px; text-align:center;">oppure <code>http://192.168.1.42</code> · Endpoint <code>POST /upload</code></div>
+                <div style="border-top:1.5px solid var(--black); padding-top:8px; font-size:13px;" id="syncStats">
+                  Brani su SD: 10 · Preferenze locali protette ✓
+                </div>
+              </div>
+              <button class="overlay-btn secondary" id="simUploadBtn">Simula ricezione 1 file da PC</button>
+              <button class="overlay-btn" id="syncCloseBtn">CHIUDI E RICARICA</button>
+            </div>
+
+            <!-- OVERLAY: STANDBY 10 MIN / PAUSA -->
+            <div class="overlay-screen hidden" id="overlayPause">
+              <div style="font-size:14px; font-weight:800; letter-spacing:0.18em; border:2px solid var(--black); padding:5px 14px;">IN PAUSA</div>
+              <div id="pauseTitle" style="font-size:28px; font-weight:800; line-height:1.15;">—</div>
+              <div id="pauseArtist" style="font-size:18px; font-weight:600; opacity:.82;">—</div>
+              <div style="font-size:13px; margin-top:18px; max-width:300px; line-height:1.45;">
+                Standby automatico (10 min).<br />
+                Premi <strong>POWER per 3s</strong> (silenzioso) per riprendere da questa pagina.
+              </div>
+              <button class="overlay-btn" id="wakePauseBtn" style="margin-top:18px;">Simula risveglio POWER (3s)</button>
+            </div>
+
+            <!-- OVERLAY: SPEGNIMENTO MANUALE (/sleep.bmp) -->
+            <div class="overlay-screen hidden" id="overlaySleep">
+              <div style="font-size:12px; font-weight:700; letter-spacing:0.14em; opacity:.65;">IMMAGINE PERSONALIZZATA (/sleep.bmp)</div>
+              <svg width="160" height="140" viewBox="0 0 160 140" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M35 98 L35 66 Q35 42 58 42 L82 42 L82 22 L120 22 L120 46 L98 46 L98 68 L112 68 L112 78 L96 78 L96 98 L82 98 L82 118 L66 118 L66 98 L54 98 L54 118 L38 118 Z" />
+                <circle cx="107" cy="33" r="2.2" fill="currentColor" />
+                <line x1="120" y1="36" x2="106" y2="38" />
+                <text x="128" y="24" font-size="14" font-weight="800" fill="currentColor" stroke="none">Z</text>
+                <text x="139" y="14" font-size="11" font-weight="800" fill="currentColor" stroke="none">z</text>
+                <line x1="18" y1="118" x2="142" y2="118" />
+              </svg>
+              <div style="font-size:15px; font-weight:700;">Deep Sleep · Wake Guard 3s silenzioso</div>
+              <button class="overlay-btn" id="wakeSleepBtn" style="margin-top:8px;">Simula risveglio POWER (3s)</button>
+            </div>
+
+            <!-- GUIDE GESTURE GLOBALI (opzionali) -->
+            <div class="gesture-guides hidden" id="gestureGuides">
+              <div class="guide-zone" style="top:0; left:0; right:0; height:112px; align-items:flex-start; padding-top:8px;">
+                Swipe ↓ Centro di Controllo (0–112 px)
+              </div>
+              <div class="guide-zone" style="top:0; left:0; bottom:0; width:120px; border-color:rgba(20,90,200,0.8); background:rgba(20,90,200,0.06); color:#104498; align-items:center;">
+                Swipe → Indietro<br />(0–120 px)
+              </div>
+              <div class="guide-zone" style="bottom:0; left:0; right:0; height:60px; border-color:rgba(20,130,60,0.85); background:rgba(20,130,60,0.08); color:#0e622b;">
+                Swipe ↑ Home globale (fascia sicurezza 60 px)
+              </div>
+            </div>
+
+            <div class="flash-full hidden" id="fullFlash"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- PANNELLO CONTROLLI HARDWARE & NOTE -->
+    <aside class="side-panel">
+      <h2>Tasti Fisici & Simulazione</h2>
+      <div class="hw-grid">
+        <button class="hw-btn" id="hwUp">▲ UP<small>GPIO5 · Pag. prec.</small></button>
+        <button class="hw-btn" id="hwDown">▼ DOWN<small>GPIO6 · Pag. succ.</small></button>
+        <button class="hw-btn" id="hwPowerShort">◉ POWER breve<small>GPIO4 · Full Refresh</small></button>
+        <button class="hw-btn" id="hwBack">← Swipe Indietro<small>SX→DX (0–120 px)</small></button>
+        <button class="hw-btn" id="hwStandby">◷ Standby 10 min<small>Pausa specifica app</small></button>
+        <button class="hw-btn" id="hwPowerLong">⏻ POWER lungo<small>Sleep /sleep.bmp</small></button>
+        <button class="hw-btn" id="hwNight">☾ Modo Notte<small>Centro di Controllo</small></button>
+        <button class="hw-btn" id="hwGuides">⊞ Zone Gesture<small>Mostra margini</small></button>
+        <button class="hw-btn wide" id="hwReset">↺ Reset preferenze demo (localStorage)</button>
+      </div>
+
+      <h2>Stato</h2>
+      <div class="status-log" id="statusLog">Pronto. Apri un brano per testare accordi, paginazione e impostazioni per-canzone.</div>
+
+      <h2>Cosa verificare in questa preview</h2>
+      <ul class="notes-list">
+        <li><strong>HOME:</strong> icona chitarra solo decorativa; artisti in bold più grande; paginazione <code>◄ 1/2 ►</code>; tasto <strong>SINCRONIZZA</strong> sopra la fascia Home.</li>
+        <li><strong>SONG:</strong> sezioni uniche con interlinea stretta; <strong>tocca la zona testo</strong> per avanzare (solo il testo cambia!). Righe lunghe indentate di <strong>2 spazi</strong>.</li>
+        <li><strong>SCHEMI:</strong> toggle <strong>GUI / UKE</strong>; tocca un diagramma per ciclare le <strong>4 diteggiature</strong> (<strong>senza pallini</strong>). Prova <em>La Donna Cannone</em> o <em>Albachiara</em> (7–8 accordi) per vedere le frecce <strong>▲ / ▼</strong>.</li>
+        <li><strong>IMPOSTAZIONI:</strong> cambia <strong>Dimensione testo</strong> e nota che scala <em>anche</em> la sequenza accordi superiore con interlinea proporzionata. Tocca il numero di <strong>Tonalità</strong> per riportarlo a <code>0</code>.</li>
+        <li><strong>Persistenza:</strong> ogni canzone ricorda font, dimensione, semitoni, GUI/UKE e diteggiatura di ogni accordo.</li>
+        <li><em>Nota copyright:</em> i versi dei brani moderni sono testi dimostrativi originali per testare wrapping, accenti italiani e impaginazione.</li>
+      </ul>
+    </aside>
+  </main>
+
+  <script>
+  (function () {
+    "use strict";
+
+    // =========================================================================
+    // 1. NOTAZIONE ANGLOSASSONE & TRASPOSIZIONE (Accordi livello avanzato)
+    // =========================================================================
+    const NOTES_SHARP = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+    const NOTES_FLAT  = ["C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B"];
+    const NOTE_TO_PC  = {
+      C: 0, "B#": 0, "C#": 1, Db: 1, D: 2, "D#": 3, Eb: 3, E: 4, Fb: 4,
+      F: 5, "E#": 5, "F#": 6, Gb: 6, G: 7, "G#": 8, Ab: 8, A: 9, "A#": 10, Bb: 10, B: 11, Cb: 11
+    };
+
+    // Qualità ammesse (Livello Avanzato, NO esperto: no add9, sus, aug, 11, 13)
+    const QUALITIES = ["", "m", "7", "maj7", "m7", "dim", "m7b5", "6", "m6", "5"];
+
+    function preferFlatsForKey(pc, quality) {
+      // Semplice euristica musicale per nomi puliti
+      const flatKeys = quality === "m" ? [0, 2, 3, 5, 7, 8, 10] : [1, 3, 5, 8, 10];
+      return flatKeys.includes(pc);
+    }
+
+    function parseChord(symbol) {
+      const m = symbol.trim().match(/^([A-G][#b]?)(maj7|m7b5|m7|m6|dim|m|7|6|5)?(?:\/([A-G][#b]?))?$/);
+      if (!m) return null;
+      const rootPc = NOTE_TO_PC[m[1]];
+      if (rootPc === undefined) return null;
+      const quality = m[2] || "";
+      const bassPc = m[3] ? NOTE_TO_PC[m[3]] : null;
+      return { rootPc, quality, bassPc };
+    }
+
+    function transposeChord(symbol, semitones, useFlats) {
+      const p = parseChord(symbol);
+      if (!p) return symbol;
+      const names = useFlats ? NOTES_FLAT : NOTES_SHARP;
+      const newRoot = names[(p.rootPc + semitones + 120) % 12];
+      const newBass = p.bassPc !== null ? "/" + names[(p.bassPc + semitones + 120) % 12] : "";
+      return newRoot + p.quality + newBass;
+    }
+
+    // =========================================================================
+    // 2. DIZIONARIO ACCORDI OFFLINE (CHITARRA 6 CORDE & UKULELE 4 CORDE)
+    //    Fino a 4 diteggiature reali per accordo (E-shape, A-shape, C/D/open)
+    //    Ogni voicing: { frets: number[], baseFret?: number, barre?: { fret, from, to } }
+    // =========================================================================
+
+    // Forme aperte curate per Chitarra (priorità massima)
+    const GUI_OPEN = {
+      C:     [[ -1,3,2,0,1,0 ], [ -1,3,5,5,5,3 ], [ 8,10,10,9,8,8 ], [ -1,-1,10,9,8,8 ]],
+      D:     [[ -1,-1,0,2,3,2 ], [ -1,5,7,7,7,5 ], [ 10,12,12,11,10,10 ], [ -1,-1,0,2,3,5 ]],
+      E:     [[ 0,2,2,1,0,0 ], [ -1,7,9,9,9,7 ], [ 12,14,14,13,12,12 ], [ -1,-1,2,4,5,4 ]],
+      F:     [[ 1,3,3,2,1,1 ], [ -1,-1,3,2,1,1 ], [ -1,8,10,10,10,8 ], [ -1,3,3,2,1,1 ]],
+      G:     [[ 3,2,0,0,0,3 ], [ 3,2,0,0,3,3 ], [ 3,5,5,4,3,3 ], [ -1,10,12,12,12,10 ]],
+      A:     [[ -1,0,2,2,2,0 ], [ 5,7,7,6,5,5 ], [ -1,0,7,6,5,5 ], [ -1,12,14,14,14,12 ]],
+      B:     [[ -1,2,4,4,4,2 ], [ 7,9,9,8,7,7 ], [ -1,-1,4,4,4,2 ], [ 7,9,9,8,-1,-1 ]],
+
+      Am:    [[ -1,0,2,2,1,0 ], [ 5,7,7,5,5,5 ], [ -1,0,7,5,5,5 ], [ -1,-1,7,5,5,8 ]],
+      Bm:    [[ -1,2,4,4,3,2 ], [ 7,9,9,7,7,7 ], [ -1,-1,4,4,3,2 ], [ -1,2,0,4,3,2 ]],
+      Dm:    [[ -1,-1,0,2,3,1 ], [ -1,5,7,7,6,5 ], [ 10,12,12,10,10,10 ], [ -1,-1,0,2,3,5 ]],
+      Em:    [[ 0,2,2,0,0,0 ], [ -1,7,9,9,8,7 ], [ 0,2,2,0,5,0 ], [ -1,-1,2,4,5,3 ]],
+
+      A7:    [[ -1,0,2,0,2,0 ], [ 5,7,5,6,5,5 ], [ -1,0,2,2,2,3 ], [ -1,0,5,6,5,5 ]],
+      B7:    [[ -1,2,1,2,0,2 ], [ -1,2,4,2,4,2 ], [ 7,9,7,8,7,7 ], [ -1,-1,1,2,0,2 ]],
+      C7:    [[ -1,3,2,3,1,0 ], [ -1,3,5,3,5,3 ], [ 8,10,8,9,8,8 ], [ -1,-1,2,3,1,3 ]],
+      D7:    [[ -1,-1,0,2,1,2 ], [ -1,5,7,5,7,5 ], [ 10,12,10,11,10,10 ], [ -1,-1,4,5,3,5 ]],
+      E7:    [[ 0,2,0,1,0,0 ], [ 0,2,2,1,3,0 ], [ -1,7,9,7,9,7 ], [ -1,-1,2,4,3,4 ]],
+      G7:    [[ 3,2,0,0,0,1 ], [ 3,5,3,4,3,3 ], [ -1,-1,0,0,0,1 ], [ -1,10,12,10,12,10 ]],
+
+      Amaj7: [[ -1,0,2,1,2,0 ], [ 5,7,6,6,5,5 ], [ -1,0,6,6,5,4 ], [ -1,-1,7,6,5,4 ]],
+      Cmaj7: [[ -1,3,2,0,0,0 ], [ -1,3,5,4,5,3 ], [ 8,10,9,9,8,8 ], [ -1,-1,5,5,5,7 ]],
+      Dmaj7: [[ -1,-1,0,2,2,2 ], [ -1,5,7,6,7,5 ], [ 10,12,11,11,10,10 ], [ -1,-1,0,6,7,5 ]],
+      Emaj7: [[ 0,2,1,1,0,0 ], [ -1,7,9,8,9,7 ], [ -1,-1,2,4,4,4 ], [ 0,2,2,4,4,4 ]],
+      Fmaj7: [[ -1,-1,3,2,1,0 ], [ 1,3,2,2,1,1 ], [ -1,8,10,9,10,8 ], [ -1,3,3,2,1,0 ]],
+      Gmaj7: [[ 3,2,0,0,0,2 ], [ 3,5,4,4,3,3 ], [ -1,-1,5,4,3,2 ], [ -1,10,12,11,12,10 ]],
+
+      Am7:   [[ -1,0,2,0,1,0 ], [ 5,7,5,5,5,5 ], [ -1,0,2,2,1,3 ], [ -1,0,5,5,5,5 ]],
+      Bm7:   [[ -1,2,4,2,3,2 ], [ 7,9,7,7,7,7 ], [ -1,2,0,2,0,2 ], [ -1,-1,4,2,3,2 ]],
+      Dm7:   [[ -1,-1,0,2,1,1 ], [ -1,5,7,5,6,5 ], [ 10,12,10,10,10,10 ], [ -1,-1,3,2,1,1 ]],
+      Em7:   [[ 0,2,2,0,3,0 ], [ 0,2,0,0,0,0 ], [ -1,7,9,7,8,7 ], [ -1,-1,2,4,3,3 ]],
+
+      A6:    [[ -1,0,2,2,2,2 ], [ 5,7,7,6,7,5 ], [ -1,0,4,2,2,0 ], [ -1,-1,2,2,2,2 ]],
+      C6:    [[ -1,3,2,2,1,0 ], [ -1,3,5,5,5,5 ], [ 8,10,10,9,10,8 ], [ -1,-1,2,2,1,3 ]],
+      D6:    [[ -1,-1,0,2,0,2 ], [ -1,5,7,7,7,7 ], [ -1,-1,0,4,3,2 ], [ 10,12,12,11,12,10 ]],
+      E6:    [[ 0,2,2,1,2,0 ], [ -1,7,9,9,9,9 ], [ -1,-1,2,1,2,0 ], [ -1,-1,2,4,2,4 ]],
+      G6:    [[ 3,2,0,0,0,0 ], [ 3,5,5,4,5,3 ], [ -1,-1,0,0,0,0 ], [ -1,10,12,12,12,12 ]],
+
+      Am6:   [[ -1,0,2,2,1,2 ], [ 5,7,7,5,7,5 ], [ -1,-1,2,2,1,2 ], [ -1,0,4,5,5,5 ]],
+      Dm6:   [[ -1,-1,0,2,0,1 ], [ -1,5,7,7,6,7 ], [ -1,-1,3,4,3,5 ], [ 10,12,12,10,12,10 ]],
+      Em6:   [[ 0,2,2,0,2,0 ], [ -1,7,9,9,8,9 ], [ -1,-1,2,0,2,0 ], [ 0,4,2,0,0,0 ]]
+    };
+
+    // Modelli mobili per Chitarra (tutti verificati con note esatte e span <= 4)
+    const GUI_MOVABLE = {
+      "":     [ ["E", [0,2,2,1,0,0]], ["A", [-1,0,2,2,2,0]], ["D", [-1,-1,0,2,3,2]], ["E", [0,2,2,1,0,0], 12] ],
+      "m":    [ ["E", [0,2,2,0,0,0]], ["A", [-1,0,2,2,1,0]], ["D", [-1,-1,0,2,3,1]], ["E", [0,2,2,0,0,0], 12] ],
+      "7":    [ ["E", [0,2,0,1,0,0]], ["A", [-1,0,2,0,2,0]], ["D", [-1,-1,0,2,1,2]], ["E", [0,2,2,1,3,0]] ],
+      "maj7": [ ["E", [0,2,1,1,0,0]], ["A", [-1,0,2,1,2,0]], ["D", [-1,-1,0,2,2,2]], ["E", [0,-1,1,1,0,-1]] ],
+      "m7":   [ ["E", [0,2,0,0,0,0]], ["A", [-1,0,2,0,1,0]], ["D", [-1,-1,0,2,1,1]], ["E", [0,2,2,0,3,0]] ],
+      "dim":  [ ["A", [-1,0,1,2,1,-1]], ["E", [0,1,2,-1,-1,-1]], ["D", [-1,-1,0,1,3,1]], ["E", [0,1,2,3,-1,-1]] ],
+      "m7b5": [ ["A", [-1,0,1,0,1,-1]], ["E", [0,-1,0,0,-1,-1]], ["D", [-1,-1,0,1,1,1]], ["E", [0,1,0,0,-1,-1]] ],
+      "6":    [ ["E", [0,2,2,1,2,0]], ["A", [-1,0,2,2,2,2]], ["D", [-1,-1,0,2,0,2]], ["E", [0,-1,2,1,2,0]] ],
+      "m6":   [ ["E", [0,2,2,0,2,0]], ["A", [-1,0,2,2,1,2]], ["D", [-1,-1,0,2,0,1]], ["A", [-1,0,-1,2,1,2]] ],
+      "5":    [ ["E", [0,2,2,-1,-1,-1]], ["A", [-1,0,2,2,-1,-1]], ["D", [-1,-1,0,2,3,-1]], ["E", [0,2,2,-1,-1,-1], 12] ]
+    };
+
+    const ROOT_OPEN_PC = { E: 4, A: 9, D: 2 };
+
+    // Forme aperte curate per Ukulele (accordatura G-C-E-A, verificate)
+    const UKE_OPEN = {
+      C:     [[0,0,0,3], [0,4,3,3], [5,4,3,3], [9,7,8,7]],
+      D:     [[2,2,2,0], [2,2,2,5], [7,6,5,5], [7,9,10,9]],
+      E:     [[4,4,4,2], [1,4,0,2], [4,4,4,7], [9,8,7,7]],
+      F:     [[2,0,1,0], [5,5,5,8], [2,0,1,3], [5,5,5,3]],
+      G:     [[0,2,3,2], [4,2,3,2], [7,7,7,5], [7,7,7,10]],
+      A:     [[2,1,0,0], [2,1,0,4], [6,4,5,4], [9,9,9,7]],
+      B:     [[4,3,2,2], [4,3,2,6], [8,6,7,6], [11,11,11,9]],
+
+      Am:    [[2,0,0,0], [2,0,0,3], [2,4,5,3], [9,9,8,7]],
+      Bm:    [[4,2,2,2], [4,2,2,5], [4,6,7,5], [7,6,7,5]],
+      Cm:    [[0,3,3,3], [5,3,3,3], [0,3,3,6], [8,7,8,6]],
+      Dm:    [[2,2,1,0], [2,2,1,5], [7,5,5,5], [7,5,5,8]],
+      Em:    [[0,4,3,2], [4,4,3,2], [0,4,3,7], [9,7,7,7]],
+      Fm:    [[1,0,1,3], [5,5,4,3], [10,8,8,8], [1,0,1,3]],
+      Gm:    [[0,2,3,1], [3,2,3,1], [7,7,6,5], [0,2,3,5]],
+
+      C7:    [[0,0,0,1], [3,4,3,3], [0,4,3,1], [9,10,8,10]],
+      D7:    [[2,2,2,3], [2,0,2,0], [5,6,5,5], [7,6,5,3]],
+      E7:    [[1,2,0,2], [4,4,4,5], [4,2,4,2], [7,8,7,7]],
+      F7:    [[2,3,1,3], [2,3,1,0], [5,5,5,6], [8,9,8,8]],
+      G7:    [[0,2,1,2], [4,5,3,5], [7,7,7,8], [0,5,3,5]],
+      A7:    [[0,1,0,0], [2,4,3,4], [6,7,5,7], [0,1,3,0]],
+      B7:    [[2,3,2,2], [4,3,2,0], [4,6,5,6], [8,9,7,9]],
+
+      Cmaj7: [[0,0,0,2], [0,4,3,2], [4,4,3,3], [9,7,7,7]],
+      Fmaj7: [[2,4,1,3], [2,0,0,0], [5,5,5,7], [2,4,1,0]],
+      Gmaj7: [[0,2,2,2], [4,2,2,2], [7,7,7,9], [0,2,2,5]],
+      Amaj7: [[1,1,0,0], [6,4,4,4], [9,9,9,11], [1,1,0,4]],
+      Dmaj7: [[2,2,2,4], [2,1,2,0], [6,6,5,5], [11,9,9,9]],
+      Emaj7: [[1,3,0,2], [4,4,4,6], [4,3,4,2], [8,8,7,7]],
+
+      Am7:   [[0,0,0,0], [0,4,3,0], [2,0,3,0], [5,4,5,3]],
+      Bm7:   [[2,2,2,2], [4,2,5,2], [4,6,5,5], [7,6,7,9]],
+      Dm7:   [[2,2,1,3], [2,0,1,0], [5,5,5,5], [7,5,5,8]],
+      Em7:   [[0,2,0,2], [4,2,3,2], [0,4,3,5], [7,7,7,7]]
+    };
+
+    // Modelli mobili per Ukulele (accordatura G-C-E-A, tutti verificati!)
+    const UKE_MOVABLE = {
+      "":     [[0,4,3,3], [0,0,0,3], [2,1,0,0], [2,2,2,0]],
+      "m":    [[0,3,3,3], [2,0,0,0], [2,2,1,0], [4,2,2,2]],
+      "7":    [[0,0,0,1], [2,0,2,0], [1,2,0,2], [0,1,0,0]],
+      "maj7": [[0,0,0,2], [1,1,0,0], [0,2,2,2], [2,2,2,4]],
+      "m7":   [[0,0,0,0], [2,2,2,2], [0,2,0,2], [2,2,1,3]],
+      "dim":  [[5,0,2,3], [2,0,2,-1], [2,3,2,3], [5,3,2,3]],
+      "m7b5": [[2,3,2,4], [0,2,0,2], [1,2,1,3], [3,4,3,5]],
+      "6":    [[0,0,0,0], [2,2,2,2], [0,2,0,2], [2,1,0,2]],
+      "m6":   [[0,3,3,0], [2,2,1,2], [0,2,0,1], [2,0,2,3]],
+      "5":    [[0,0,3,3], [0,0,3,-1], [0,4,3,3], [2,2,5,5]]
+    };
+
+    // Corretta radice di ogni pattern mobile ukulele (pitch class)
+    const UKE_BASE_PC = {
+      "":     [0, 0, 9, 2],
+      "m":    [0, 9, 2, 11],
+      "7":    [0, 2, 4, 9],
+      "maj7": [0, 9, 7, 2],
+      "m7":   [9, 11, 4, 2],
+      "dim":  [0, 0, 0, 0],
+      "m7b5": [0, 0, 0, 0],
+      "6":    [9, 11, 4, 0],
+      "m6":   [0, 0, 0, 0],
+      "5":    [0, 0, 0, 2]
+    };
+
+    // Risolutore automatico garantito per gli accordi ukulele meno comuni (dim, m7b5, 6, m6, 5)
+    // Genera fino a 4 diteggiature reali giocabili (span <= 3, tutte le note valide dell'accordo)
+    const UKE_TUNING = [7, 0, 4, 9];
+    const CHORD_INTERVALS = {
+      "": [0,4,7], "m": [0,3,7], "7": [0,4,7,10], "maj7": [0,4,7,11], "m7": [0,3,7,10],
+      "dim": [0,3,6], "m7b5": [0,3,6,10], "6": [0,4,7,9], "m6": [0,3,7,9], "5": [0,7]
+    };
+    const UKE_ALGO_QUALITIES = new Set(["dim", "m7b5", "6", "m6", "5"]);
+
+    function solveUkuleleVoicings(rootPc, quality) {
+      const ivs = CHORD_INTERVALS[quality];
+      const allowed = new Set(ivs.map(i => (rootPc + i) % 12));
+      const candidates = [];
+      for (let start = 0; start <= 11; start++) {
+        const hi = start === 0 ? 4 : start + 3;
+        const choices = UKE_TUNING.map(openPc => {
+          const list = [];
+          if (start > 0 && allowed.has(openPc)) list.push(0);
+          for (let f = start; f <= hi; f++) {
+            if (allowed.has((openPc + f) % 12)) list.push(f);
+          }
+          return list;
+        });
+        for (const f0 of choices[0]) {
+          for (const f1 of choices[1]) {
+            for (const f2 of choices[2]) {
+              for (const f3 of choices[3]) {
+                const frets = [f0, f1, f2, f3];
+                const pos = frets.filter(f => f > 0);
+                const span = pos.length ? Math.max(...pos) - Math.min(...pos) : 0;
+                if (span > 3) continue;
+                const pcs = new Set(frets.map((f, s) => (UKE_TUNING[s] + f) % 12));
+                if (!pcs.has(rootPc)) continue;
+                // Per 4 note richiedi almeno 3-4 gradi distinti
+                const minDistinct = Math.min(ivs.length, 3);
+                if (pcs.size < minDistinct) continue;
+                const maxFret = pos.length ? Math.max(...pos) : 0;
+                const openBonus = frets.filter(f => f === 0).length * -0.5;
+                const score = pcs.size * -10 + maxFret * 1.2 + span * 1.5 + openBonus;
+                candidates.push({ frets, score, key: frets.join(",") });
+              }
+            }
+          }
+        }
+      }
+      candidates.sort((a, b) => a.score - b.score);
+      const picked = [];
+      const seen = new Set();
+      for (const c of candidates) {
+        if (seen.has(c.key)) continue;
+        // Evita varianti quasi identiche
+        const maxF = Math.max(...c.frets);
+        if (picked.length > 0 && picked.some(p => Math.abs(Math.max(...p.frets) - maxF) === 0 && p.frets.filter((v, i) => v === c.frets[i]).length >= 3)) continue;
+        seen.add(c.key);
+        picked.push(normalizeVoicing(c.frets));
+        if (picked.length >= 4) break;
+      }
+      return picked.length ? picked : [{ frets: [0,0,0,0], baseFret: 1 }];
+    }
+
+    function shiftFrets(pattern, delta) {
+      return pattern.map(f => (f < 0 ? -1 : f + delta));
+    }
+
+    function normalizeVoicing(frets) {
+      const pos = frets.filter(f => f > 0);
+      const minPos = pos.length ? Math.min(...pos) : 0;
+      const maxPos = pos.length ? Math.max(...pos) : 0;
+      const baseFret = maxPos <= 4 ? 1 : minPos;
+      return { frets, baseFret };
+    }
+
+    function getVoicings(chordSymbol, instrument) {
+      const parsed = parseChord(chordSymbol);
+      if (!parsed) return [{ frets: instrument === "GUI" ? [-1,-1,-1,-1,-1,-1] : [-1,-1,-1,-1], baseFret: 1 }];
+      const baseName = NOTES_SHARP[parsed.rootPc] + parsed.quality;
+      const flatName = NOTES_FLAT[parsed.rootPc] + parsed.quality;
+
+      if (instrument === "GUI") {
+        if (GUI_OPEN[baseName]) return GUI_OPEN[baseName].map(normalizeVoicing);
+        if (GUI_OPEN[flatName]) return GUI_OPEN[flatName].map(normalizeVoicing);
+        const templates = GUI_MOVABLE[parsed.quality] || GUI_MOVABLE[""];
+        return templates.map(([rootStr, pat, extraShift]) => {
+          let delta = (parsed.rootPc - ROOT_OPEN_PC[rootStr] + 12) % 12;
+          if (extraShift) delta = extraShift === 12 ? (delta === 0 ? 12 : delta) : extraShift;
+          // Evita diteggiature sopra il 12° tasto se inutili
+          if (delta === 0 && pat.some(f => f > 0) && extraShift !== 12) delta = 0;
+          return normalizeVoicing(shiftFrets(pat, delta));
+        });
+      }
+
+      // Ukulele
+      if (UKE_OPEN[baseName]) return UKE_OPEN[baseName].map(normalizeVoicing);
+      if (UKE_OPEN[flatName]) return UKE_OPEN[flatName].map(normalizeVoicing);
+      if (UKE_ALGO_QUALITIES.has(parsed.quality)) {
+        return solveUkuleleVoicings(parsed.rootPc, parsed.quality);
+      }
+      const uPats = UKE_MOVABLE[parsed.quality] || UKE_MOVABLE[""];
+      const uRoots = UKE_BASE_PC[parsed.quality] || UKE_BASE_PC[""];
+      return uPats.map((pat, i) => {
+        const delta = (parsed.rootPc - uRoots[i] + 12) % 12;
+        const shifted = shiftFrets(pat, delta);
+        return normalizeVoicing(shifted);
+      });
+    }
+
+    function renderChordSvg(voicing, instrument) {
+      const strings = instrument === "GUI" ? 6 : 4;
+      const w = 88;
+      const h = 88;
+      const left = strings === 6 ? 19 : 24;
+      const right = w - (strings === 6 ? 13 : 20);
+      const top = 16;
+      const bottom = 78;
+      const fretCount = 4;
+      const stepX = (right - left) / (strings - 1);
+      const stepY = (bottom - top) / fretCount;
+
+      const svgParts = [];
+      // Capotasto spesso se baseFret === 1, altrimenti etichetta tasto (es. 3fr)
+      if (voicing.baseFret === 1) {
+        svgParts.push(`<rect x="${left - 1}" y="${top - 3}" width="${right - left + 2}" height="4" fill="currentColor" />`);
+      } else {
+        svgParts.push(`<line x1="${left}" y1="${top}" x2="${right}" y2="${top}" stroke="currentColor" stroke-width="1.5" />`);
+        svgParts.push(`<text x="${left - 4}" y="${top + stepY * 0.65}" font-size="9" font-weight="800" text-anchor="end" fill="currentColor">${voicing.baseFret}</text>`);
+      }
+
+      // Tasti orizzontali
+      for (let f = 1; f <= fretCount; f++) {
+        const y = top + f * stepY;
+        svgParts.push(`<line x1="${left}" y1="${y}" x2="${right}" y2="${y}" stroke="currentColor" stroke-width="1.2" />`);
+      }
+      // Corde verticali
+      for (let s = 0; s < strings; s++) {
+        const x = left + s * stepX;
+        svgParts.push(`<line x1="${x}" y1="${top}" x2="${x}" y2="${bottom}" stroke="currentColor" stroke-width="1.25" />`);
+      }
+
+      // Rileva semplice barrè grafico se il tasto minimo appare su >= 3 corde (con nessuna corda aperta in mezzo)
+      const relFrets = voicing.frets.map(f => (f > 0 ? f - voicing.baseFret + 1 : f));
+      const minPressed = relFrets.filter(f => f > 0).reduce((a, b) => Math.min(a, b), 99);
+      const barreIndices = relFrets.map((f, idx) => (f === minPressed ? idx : -1)).filter(i => i >= 0);
+      if (barreIndices.length >= 3 && minPressed >= 1 && minPressed <= fretCount) {
+        const first = barreIndices[0];
+        const last = barreIndices[barreIndices.length - 1];
+        const hasLowerInside = relFrets.slice(first, last + 1).some(f => f >= 0 && f < minPressed);
+        if (!hasLowerInside) {
+          const y = top + (minPressed - 0.5) * stepY;
+          const x1 = left + first * stepX;
+          const x2 = left + last * stepX;
+          svgParts.push(`<rect x="${x1 - 3.5}" y="${y - 4}" width="${x2 - x1 + 7}" height="8" rx="4" fill="currentColor" />`);
+        }
+      }
+
+      // Pallini, X e O
+      for (let s = 0; s < strings; s++) {
+        const x = left + s * stepX;
+        const rf = relFrets[s];
+        if (rf < 0) {
+          svgParts.push(`<text x="${x}" y="${top - 5}" font-size="10" font-weight="800" text-anchor="middle" fill="currentColor">×</text>`);
+        } else if (rf === 0) {
+          svgParts.push(`<circle cx="${x}" cy="${top - 8}" r="3" fill="none" stroke="currentColor" stroke-width="1.4" />`);
+        } else if (rf <= fretCount) {
+          const y = top + (rf - 0.5) * stepY;
+          svgParts.push(`<circle cx="${x}" cy="${y}" r="${strings === 6 ? 4.2 : 4.6}" fill="currentColor" />`);
+        }
+      }
+
+      return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" aria-hidden="true">${svgParts.join("")}</svg>`;
+    }
+
+    // =========================================================================
+    // 3. REPERTORIO DEMO (sezioni uniche, testi segnaposto originali o PD)
+    // =========================================================================
+    const SONGS = [
+      {
+        id: "guccini_avvelenata",
+        artist: "Francesco Guccini",
+        title: "L'Avvelenata",
+        key: "Am",
+        capo: 0,
+        sections: [
+          { name: "Strofa", chords: ["Am", "G", "F", "E7"] },
+          { name: "Rit", chords: ["C", "G", "Dm", "Am", "E7"] }
+        ],
+        lyrics: [
+          "[Testo dimostrativo per prova impaginazione e rientro di 2 spazi]",
+          "Prima riga della strofa con una frase piuttosto lunga che supera i 348 pixel reali della colonna testo e va quindi a capo automaticamente.",
+          "Seconda riga corta.",
+          "Terza riga molto articolata che serve a verificare subito quanto è comodo riconoscere una continuazione rispetto a un verso nuovo.",
+          "",
+          "Nuova strofa separata da riga vuota per mostrare la spaziatura verticale naturale del canzoniere.",
+          "Qui puoi toccare il centro della pagina oppure usare i tasti fisici laterali UP e DOWN per sfogliare avanti e indietro.",
+          "Anche gli accenti italiani vanno controllati bene: à, è, é, ì, ò, ù — città, perché, libertà, così, più.",
+          "",
+          "Seconda pagina di prova con una strofa più scorrevole per verificare che titolo, sequenza accordi e schemi restino fermi.",
+          "Quando cambi la dimensione del testo nelle impostazioni, anche la parte superiore accordi e l'interlinea crescono in proporzione.",
+          "Questo evita sproporzioni visive tra gli accordi fissi in alto e il testo che scorre sotto.",
+          "",
+          "Ultima strofa del brano dimostrativo per chiudere comodamente la prova su tre pagine."
+        ]
+      },
+      {
+        id: "guccini_venezia",
+        artist: "Francesco Guccini",
+        title: "Venezia",
+        key: "C",
+        capo: 0,
+        sections: [
+          { name: "Strofa", chords: ["C", "G", "Am", "F"] },
+          { name: "Rit", chords: ["F", "G", "C", "Em", "Am"] }
+        ],
+        lyrics: [
+          "[Testo dimostrativo]",
+          "Acqua calma sul canale mentre le ombre si allungano verso sera sulla riva di pietra bianca.",
+          "Una barca scivola lenta e lascia dietro due onde sottili che battono piano sui pali.",
+          "",
+          "Qui gli accordi sono soltanto cinque e quindi nella colonna destra non compaiono le frecce di scorrimento.",
+          "Prova a premere uno schema per passare alla seconda, terza o quarta diteggiatura alternativa senza pallini sotto."
+        ]
+      },
+      {
+        id: "ligabue_leggero",
+        artist: "Luciano Ligabue",
+        title: "Leggero",
+        key: "G",
+        capo: 2,
+        sections: [
+          { name: "Intro", chords: ["G", "D", "Em", "C"] },
+          { name: "Strofa", chords: ["G", "Em", "C", "D"] },
+          { name: "Rit", chords: ["C", "G", "D", "Em", "C", "D"] }
+        ],
+        lyrics: [
+          "[Testo dimostrativo — brano con Capo 2]",
+          "Strada larga sotto un cielo chiaro senza fretta di arrivare prima che faccia buio sulla collina.",
+          "Finestrino aperto e la radio che tiene il tempo tra una curva e il rettilineo successivo.",
+          "",
+          "Apri le impostazioni con la rotellina in basso a destra e prova a cambiare tonalità con +1 o -2 semitoni.",
+          "Il valore di partenza è sempre 0: toccando direttamente il numero torni subito alla tonalità originale del brano."
+        ]
+      },
+      {
+        id: "ligabue_certenotti",
+        artist: "Luciano Ligabue",
+        title: "Certe Notti",
+        key: "E",
+        capo: 0,
+        sections: [
+          { name: "Strofa", chords: ["E", "B", "A", "E"] },
+          { name: "Bridge", chords: ["C#m", "A", "B7"] },
+          { name: "Rit", chords: ["E", "B", "C#m", "A"] }
+        ],
+        lyrics: [
+          "[Testo dimostrativo]",
+          "Luci gialle accese sul piazzale deserto e il motore caldo che ancora ticchetta nel silenzio.",
+          "Si riparte sempre con lo stesso accordo, cambiando solo l'altezza quando si suona insieme ad altri.",
+          "",
+          "Qui puoi verificare anche un accordo minore con diesis come C#m e il passaggio verso B7."
+        ]
+      },
+      {
+        id: "trad_bellaciao",
+        artist: "Tradizionale",
+        title: "Bella Ciao",
+        key: "Am",
+        capo: 0,
+        sections: [
+          { name: "Strofa", chords: ["Am", "Dm", "E7", "Am"] }
+        ],
+        lyrics: [
+          "Una mattina mi son svegliato,",
+          "o bella ciao, bella ciao, bella ciao ciao ciao.",
+          "Una mattina mi son svegliato",
+          "e ho trovato l'invasor.",
+          "",
+          "O partigiano, portami via,",
+          "o bella ciao, bella ciao, bella ciao ciao ciao.",
+          "O partigiano, portami via",
+          "ché mi sento di morir.",
+          "",
+          "E se io muoio da partigiano,",
+          "o bella ciao, bella ciao, bella ciao ciao ciao.",
+          "E se io muoio da partigiano",
+          "tu mi devi seppellir."
+        ]
+      },
+      {
+        id: "degregori_donnacannone",
+        artist: "Francesco De Gregori",
+        title: "La Donna Cannone",
+        key: "C",
+        capo: 0,
+        sections: [
+          { name: "Strofa", chords: ["C", "G/B", "Am", "F", "C", "G7"] },
+          { name: "Rit", chords: ["F", "G7", "Em", "Am", "Dm7", "G7"] },
+          { name: "Bridge", chords: ["E7", "Am", "Fm", "C", "D7", "G7"] }
+        ],
+        lyrics: [
+          "[Testo dimostrativo — 9 accordi unici per testare le frecce ▲/▼]",
+          "Un tendone che si apre nella luce del tramonto con la banda pronta a dare il primo colpo di tamburo.",
+          "Qui trovi uno slash chord (G/B), accordi di settima (Dm7, G7, E7, D7) e anche Fm: nella colonna destra compaiono le frecce ▲ e ▼.",
+          "",
+          "Usa le frecce in alto e in basso nella colonna degli schemi per sfogliare tutti i 9 diagrammi.",
+          "Ogni singolo schema ricorda quale delle 4 diteggiature hai selezionato quando chiudi e riapri la canzone.",
+          "",
+          "Prova a passare da GUI a UKE in alto a destra: i diagrammi diventano subito a 4 corde per ukulele!"
+        ]
+      },
+      {
+        id: "vasco_albachiara",
+        artist: "Vasco Rossi",
+        title: "Albachiara",
+        key: "C",
+        capo: 0,
+        sections: [
+          { name: "Strofa", chords: ["C", "G", "Am", "Em", "F", "C", "F", "G"] },
+          { name: "Bridge", chords: ["Dm7", "Fm", "C", "E7", "Am"] },
+          { name: "Rit", chords: ["C", "G", "Am", "Em", "F", "G7", "C"] }
+        ],
+        lyrics: [
+          "[Testo dimostrativo — 8 accordi unici]",
+          "Mattina presto dietro le persiane socchiuse mentre il sole taglia a metà il tavolo della cucina.",
+          "Pochi passi sul marciapiede tranquillo e il quaderno tenuto stretto sotto il braccio."
+        ]
+      },
+      {
+        id: "deandre_marinella",
+        artist: "Fabrizio De André",
+        title: "La Canzone di Marinella",
+        key: "Am",
+        capo: 0,
+        sections: [
+          { name: "Strofa", chords: ["Am", "E7", "Am", "Dm7", "G7", "C"] },
+          { name: "Rit", chords: ["Dm", "Am", "E7", "Am"] }
+        ],
+        lyrics: [
+          "[Testo dimostrativo]",
+          "Una storia antica raccontata sottovoce sul bordo del fiume mentre scorre la nebbia d'autunno.",
+          "Ogni frase si appoggia su un tempo lento e regolare che lascia respirare sia la voce sia gli accordi."
+        ]
+      },
+      {
+        id: "battiato_lacura",
+        artist: "Franco Battiato",
+        title: "La Cura",
+        key: "G",
+        capo: 0,
+        sections: [
+          { name: "Strofa", chords: ["G", "D", "Em7", "Bm7", "C", "G"] },
+          { name: "Rit", chords: ["C", "D", "Em", "Am7", "D7", "G"] }
+        ],
+        lyrics: [
+          "[Testo dimostrativo — accordi livello avanzato: Em7, Bm7, Am7, D7]",
+          "Un brano disteso che usa diverse settime minori e offre un ottimo test per la trasposizione cromatica.",
+          "Con il tasto + in impostazioni puoi verificare in diretta come si aggiorna tutta la sequenza superiore."
+        ]
+      },
+      {
+        id: "battisti_canzonedelsole",
+        artist: "Lucio Battisti",
+        title: "La Canzone del Sole",
+        key: "A",
+        capo: 0,
+        sections: [
+          { name: "Strofa", chords: ["A", "E", "D", "E"] }
+        ],
+        lyrics: [
+          "[Testo dimostrativo — 3 accordi essenziali]",
+          "Esempio ideale per confrontare un brano super compatto (solo 1 riga di accordi in alto) con quelli più ricchi.",
+          "Qui l'area testo guadagna automaticamente quasi tutto lo schermo verticale disponibile."
+        ]
+      }
+    ];
+
+    // =========================================================================
+    // 4. STATO & PERSISTENZA PER SINGOLA CANZONE (localStorage)
+    // =========================================================================
+    const STORAGE_KEY = "cantatore_sticky_prefs_v1";
+    const FONT_CLASSES = ["font-0", "font-1", "font-2", "font-3"];
+    const FONT_CSS = [
+      'Georgia, "Times New Roman", serif',
+      'system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif',
+      '"Palatino Linotype", "Book Antiqua", Georgia, serif',
+      '"Trebuchet MS", "Segoe UI", Verdana, sans-serif'
+    ];
+    const FONT_WEIGHT = ["400", "400", "300", "400"];
+
+    const DEFAULT_PREF = { font: 1, size: 12, transpose: 0, instrument: "GUI", voicings: {} };
+
+    function loadPrefs() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        return raw ? JSON.parse(raw) : {};
+      } catch (e) {
+        return {};
+      }
+    }
+    function savePrefs() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state.prefs));
+      } catch (e) {}
+    }
+    function getSongPref(songId) {
+      if (!state.prefs[songId]) {
+        state.prefs[songId] = { ...DEFAULT_PREF, voicings: {} };
+      }
+      if (!state.prefs[songId].voicings) state.prefs[songId].voicings = {};
+      return state.prefs[songId];
+    }
+
+    const state = {
+      screen: "home", // home | song | settings | sync | pause | sleep
+      prevScreenBeforeOverlay: "home",
+      homePage: 0,
+      songId: null,
+      lyricsPage: 0,
+      lyricsPages: [],
+      chordPage: 0,
+      night: false,
+      guides: false,
+      fastCount: 0,
+      uploadedExtra: 0,
+      prefs: loadPrefs()
+    };
+
+    const $ = id => document.getElementById(id);
+    const measureCanvas = document.createElement("canvas");
+    const measureCtx = measureCanvas.getContext("2d");
+
+    function log(msg) {
+      $("statusLog").textContent = msg;
+    }
+
+    function flashFull(reason) {
+      const el = $("fullFlash");
+      el.classList.remove("hidden");
+      el.style.animation = "none";
+      void el.offsetWidth;
+      el.style.animation = "";
+      state.fastCount = 0;
+      setTimeout(() => el.classList.add("hidden"), 560);
+      if (reason) log(reason + " (FULL_REFRESH)");
+    }
+
+    function flashPartial(targetEl, reason) {
+      state.fastCount += 1;
+      if (state.fastCount >= 12) {
+        flashFull((reason ? reason + " · " : "") + "Auto pulizia anti-ghosting (12 FAST)");
+        return;
+      }
+      if (!targetEl) return;
+      targetEl.classList.remove("flash-partial");
+      void targetEl.offsetWidth;
+      targetEl.classList.add("flash-partial");
+      if (reason) log(reason + ` (FAST ${state.fastCount}/12)`);
+    }
+
+    function getSong(id) {
+      return SONGS.find(s => s.id === id) || SONGS[0];
+    }
+
+    // Conversione dimensione UX (9..18) -> px effettivi sul 480x800 (235 PPI)
+    function uiSizeToPx(uiSize) {
+      return Math.round(uiSize * 1.28);
+    }
+
+    // Wrapping pixel-esatto con HANGING INDENT di 2 spazi
+    function wrapTextHanging(lines, fontIdx, fontPx, maxWidth) {
+      measureCtx.font = `${FONT_WEIGHT[fontIdx]} ${fontPx}px ${FONT_CSS[fontIdx]}`;
+      const twoSpacesW = Math.max(12, measureCtx.measureText("  ").width);
+      const out = [];
+
+      for (const raw of lines) {
+        if (raw.trim() === "") {
+          out.push({ text: "", indent: 0, blank: true });
+          continue;
+        }
+        const words = raw.split(/\s+/);
+        let cur = "";
+        let isContinuation = false;
+
+        for (const w of words) {
+          const allowed = isContinuation ? maxWidth - twoSpacesW : maxWidth;
+          const candidate = cur ? cur + " " + w : w;
+          if (measureCtx.measureText(candidate).width <= allowed || !cur) {
+            cur = candidate;
+          } else {
+            out.push({ text: cur, indent: isContinuation ? twoSpacesW : 0, blank: false });
+            cur = w;
+            isContinuation = true;
+          }
+        }
+        if (cur) {
+          out.push({ text: cur, indent: isContinuation ? twoSpacesW : 0, blank: false });
+        }
+      }
+      return out;
+    }
+
+    function collectUniqueChords(song, pref) {
+      const targetKeyPc = (parseChord(song.key)?.rootPc ?? 0) + pref.transpose;
+      const targetQ = parseChord(song.key)?.quality ?? "";
+      const flats = preferFlatsForKey((targetKeyPc + 120) % 12, targetQ);
+      const seen = new Set();
+      const result = [];
+      for (const sec of song.sections) {
+        for (const ch of sec.chords) {
+          const tr = transposeChord(ch, pref.transpose, flats);
+          const diagramKey = tr.split("/")[0]; // per slash chord mostra forma base
+          if (!seen.has(tr)) {
+            seen.add(tr);
+            result.push({ label: tr, diagramKey });
+          }
+        }
+      }
+      return result;
+    }
+
+    function showScreen(name) {
+      state.screen = name;
+      $("screenHome").classList.toggle("hidden", name !== "home");
+      $("screenSong").classList.toggle("hidden", name !== "song");
+      $("screenSettings").classList.toggle("hidden", name !== "settings");
+      $("overlaySync").classList.toggle("hidden", name !== "sync");
+      $("overlayPause").classList.toggle("hidden", name !== "pause");
+      $("overlaySleep").classList.toggle("hidden", name !== "sleep");
+    }
+
+    // =========================================================================
+    // 5. RENDER HOME (IL CANTATORE)
+    // =========================================================================
+    function buildHomeItems() {
+      const groups = [];
+      const byArtist = new Map();
+      for (const s of SONGS) {
+        if (!byArtist.has(s.artist)) byArtist.set(s.artist, []);
+        byArtist.get(s.artist).push(s);
+      }
+      for (const [artist, songs] of byArtist.entries()) {
+        groups.push({ type: "artist", text: artist });
+        for (const song of songs) groups.push({ type: "song", song });
+      }
+      return groups;
+    }
+
+    function paginateHome(items) {
+      // Spazio utile: ~550 px. Artista ~46px, brano ~46px. Non lasciare un artista orfano a fine pagina!
+      const pages = [];
+      let cur = [];
+      let used = 0;
+      const maxH = 540;
+      for (let i = 0; i < items.length; i++) {
+        const it = items[i];
+        const h = it.type === "artist" ? 48 : 47;
+        const needNextSong = it.type === "artist" ? 47 : 0;
+        if (cur.length > 0 && used + h + needNextSong > maxH) {
+          pages.push(cur);
+          cur = [];
+          used = 0;
+        }
+        cur.push(it);
+        used += h;
+      }
+      if (cur.length) pages.push(cur);
+      return pages;
+    }
+
+    function renderHome() {
+      const items = buildHomeItems();
+      const pages = paginateHome(items);
+      if (state.homePage >= pages.length) state.homePage = pages.length - 1;
+      if (state.homePage < 0) state.homePage = 0;
+
+      const listEl = $("homeList");
+      listEl.innerHTML = "";
+      for (const it of pages[state.homePage]) {
+        if (it.type === "artist") {
+          const d = document.createElement("div");
+          d.className = "artist-row";
+          d.textContent = it.text;
+          listEl.appendChild(d);
+        } else {
+          const b = document.createElement("button");
+          b.className = "song-row";
+          const titleSpan = document.createElement("span");
+          titleSpan.textContent = it.song.title;
+          b.appendChild(titleSpan);
+          if (it.song.capo > 0) {
+            const c = document.createElement("span");
+            c.className = "capo-tag";
+            c.textContent = "CAPO " + it.song.capo;
+            b.appendChild(c);
+          }
+          b.addEventListener("click", () => openSong(it.song.id));
+          listEl.appendChild(b);
+        }
+      }
+
+      const pager = $("homePager");
+      pager.classList.toggle("hidden", pages.length <= 1);
+      $("homePageText").textContent = `${state.homePage + 1} / ${pages.length}`;
+      $("homePrevBtn").disabled = state.homePage === 0;
+      $("homeNextBtn").disabled = state.homePage === pages.length - 1;
+    }
+
+    function openSong(songId) {
+      state.songId = songId;
+      state.lyricsPage = 0;
+      state.chordPage = 0;
+      showScreen("song");
+      renderSong();
+      flashFull(`Aperto "${getSong(songId).title}"`);
+    }
+
+    // =========================================================================
+    // 6. RENDER SONG (ACCORDI FISSI + TESTO PAGINATO + COLONNA SCHEMI)
+    // =========================================================================
+    function renderChordsBlockHtml(song, pref, fontPx) {
+      const chordPx = Math.max(10, Math.round(fontPx * 0.90));
+      const lineH = Math.round(chordPx * 1.18); // interlinea stretta proporzionata
+      const titlePx = Math.max(14, Math.round(fontPx * 1.18));
+      const targetKeyPc = ((parseChord(song.key)?.rootPc ?? 0) + pref.transpose + 120) % 12;
+      const targetQ = parseChord(song.key)?.quality ?? "";
+      const flats = preferFlatsForKey(targetKeyPc, targetQ);
+
+      const metaBadges = [];
+      if (song.capo > 0) metaBadges.push(`C${song.capo}`);
+      if (pref.transpose !== 0) metaBadges.push(`${pref.transpose > 0 ? "+" : ""}${pref.transpose}st`);
+
+      let html = `<div class="song-heading ${FONT_CLASSES[pref.font]}" style="font-size:${titlePx}px;">` +
+        `<span>${escapeHtml(song.title)}</span>` +
+        (metaBadges.length ? `<span class="song-heading-meta">${metaBadges.join(" · ")}</span>` : "") +
+        `</div>`;
+
+      for (const sec of song.sections) {
+        const lineChords = sec.chords.map(c => transposeChord(c, pref.transpose, flats)).join(" - ");
+        html += `<p class="chord-section-line ${FONT_CLASSES[pref.font]}" style="font-size:${chordPx}px; line-height:${lineH}px;">` +
+          `<span class="chord-section-label">${escapeHtml(sec.name)}:</span> ${escapeHtml(lineChords)}</p>`;
+      }
+      return html;
+    }
+
+    function escapeHtml(str) {
+      return str.replace(/[&<>"']/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
+    }
+
+    function renderSong() {
+      const song = getSong(state.songId);
+      const pref = getSongPref(song.id);
+      const fontPx = uiSizeToPx(pref.size);
+      const lineH = Math.round(fontPx * 1.32);
+
+      // 1. Area accordi superiore (scala col font, tetto di sicurezza 44%)
+      const chordsBox = $("chordsBox");
+      chordsBox.style.maxHeight = "330px";
+      chordsBox.innerHTML = renderChordsBlockHtml(song, pref, fontPx);
+
+      // 2. Calcola paginazione esatta dell'area testo residua
+      requestAnimationFrame(() => {
+        const boxH = chordsBox.getBoundingClientRect().height / getCurrentScale();
+        const availH = Math.max(160, 800 - boxH - 10 - 60); // padding top 10 + safe bottom 60
+        const linesPerPage = Math.max(3, Math.floor(availH / lineH));
+
+        const wrapped = wrapTextHanging(song.lyrics, pref.font, fontPx, 348);
+        const pages = [];
+        let i = 0;
+        while (i < wrapped.length) {
+          let slice = wrapped.slice(i, i + linesPerPage);
+          // Evita riga vuota in cima alla nuova pagina
+          if (i > 0 && slice.length > 0 && slice[0].blank) {
+            i += 1;
+            continue;
+          }
+          pages.push(slice);
+          i += linesPerPage;
+        }
+        if (!pages.length) pages.push([]);
+        state.lyricsPages = pages;
+        if (state.lyricsPage >= pages.length) state.lyricsPage = pages.length - 1;
+        if (state.lyricsPage < 0) state.lyricsPage = 0;
+        renderLyricsOnly();
+      });
+
+      // 3. Colonna destra (GUI/UKE + schemi senza pallini + frecce solo se > 5)
+      $("instToggle").textContent = pref.instrument;
+      renderChordDiagrams();
+    }
+
+    function renderLyricsOnly() {
+      const song = getSong(state.songId);
+      const pref = getSongPref(song.id);
+      const fontPx = uiSizeToPx(pref.size);
+      const lineH = Math.round(fontPx * 1.32);
+      const pageLines = state.lyricsPages[state.lyricsPage] || [];
+
+      const container = $("lyricsLines");
+      container.innerHTML = "";
+      for (const ln of pageLines) {
+        const div = document.createElement("div");
+        div.className = `lyric-line ${FONT_CLASSES[pref.font]}`;
+        div.style.fontSize = fontPx + "px";
+        div.style.lineHeight = lineH + "px";
+        div.style.height = (ln.blank ? Math.round(lineH * 0.65) : lineH) + "px";
+        div.style.paddingLeft = Math.round(ln.indent) + "px";
+        div.textContent = ln.text;
+        container.appendChild(div);
+      }
+      $("lyricsPageInd").textContent = `${state.lyricsPage + 1}/${state.lyricsPages.length}`;
+    }
+
+    function renderChordDiagrams() {
+      const song = getSong(state.songId);
+      const pref = getSongPref(song.id);
+      const chords = collectUniqueChords(song, pref);
+      const needArrows = chords.length > 5;
+      const perPage = needArrows ? 4 : 5;
+      const totalPages = Math.max(1, Math.ceil(chords.length / perPage));
+      if (state.chordPage >= totalPages) state.chordPage = totalPages - 1;
+      if (state.chordPage < 0) state.chordPage = 0;
+
+      const prevBtn = $("diagPrevBtn");
+      const nextBtn = $("diagNextBtn");
+      prevBtn.classList.toggle("hidden", !needArrows);
+      nextBtn.classList.toggle("hidden", !needArrows);
+      prevBtn.disabled = state.chordPage === 0;
+      nextBtn.disabled = state.chordPage >= totalPages - 1;
+
+      const slice = chords.slice(state.chordPage * perPage, state.chordPage * perPage + perPage);
+      const listEl = $("diagramList");
+      listEl.innerHTML = "";
+
+      for (const ch of slice) {
+        const voicings = getVoicings(ch.diagramKey, pref.instrument);
+        const idx = (pref.voicings[ch.diagramKey] || 0) % voicings.length;
+        const btn = document.createElement("button");
+        btn.className = "chord-card";
+        btn.title = "Tocca per cambiare diteggiatura alternativa (max 4)";
+        btn.innerHTML = `<div class="chord-card-name">${escapeHtml(ch.label)}</div>${renderChordSvg(voicings[idx], pref.instrument)}`;
+        // NESSUN pallino sotto il diagramma (scelta esplicita dell'utente)
+        btn.addEventListener("click", () => {
+          pref.voicings[ch.diagramKey] = (idx + 1) % Math.min(4, voicings.length);
+          savePrefs();
+          renderChordDiagrams();
+          flashPartial($("diagramList"), `${ch.label} (${pref.instrument}): diteggiatura ${pref.voicings[ch.diagramKey] + 1}/${Math.min(4, voicings.length)}`);
+        });
+        listEl.appendChild(btn);
+      }
+    }
+
+    function turnLyricsPage(delta) {
+      if (state.screen !== "song") return;
+      const next = state.lyricsPage + delta;
+      if (next < 0 || next >= state.lyricsPages.length) {
+        log(delta > 0 ? "Ultima pagina del brano." : "Prima pagina del brano.");
+        return;
+      }
+      state.lyricsPage = next;
+      renderLyricsOnly();
+      flashPartial($("lyricsArea"), `Testo pagina ${state.lyricsPage + 1}/${state.lyricsPages.length} (accordi e schemi fermi)`);
+    }
+
+    // =========================================================================
+    // 7. RENDER IMPOSTAZIONI SONG
+    // =========================================================================
+    function renderSettings() {
+      const song = getSong(state.songId);
+      const pref = getSongPref(song.id);
+      const fontPx = uiSizeToPx(pref.size);
+      const lineH = Math.round(fontPx * 1.32);
+
+      $("settingsSongSub").textContent = `${song.artist} — ${song.title}`;
+      $("sizeVal").textContent = pref.size;
+      $("keyVal").textContent = (pref.transpose > 0 ? "+" : "") + pref.transpose;
+
+      // 4 pulsanti Font (selezionato evidenziato)
+      document.querySelectorAll("#fontGrid .font-btn").forEach(btn => {
+        const f = Number(btn.dataset.font);
+        btn.classList.toggle("hatch-selected", f === pref.font);
+      });
+
+      // Tonalità originale -> risultante
+      const origP = parseChord(song.key);
+      const newKey = origP ? transposeChord(song.key, pref.transpose, preferFlatsForKey((origP.rootPc + pref.transpose + 120) % 12, origP.quality)) : song.key;
+      const capoTxt = song.capo > 0 ? ` · Capo ${song.capo}` : "";
+      $("keyHint").textContent = pref.transpose === 0
+        ? `Originale: ${song.key}${capoTxt}`
+        : `Orig: ${song.key} → ${newKey}${capoTxt}`;
+
+      // Preview testo (ESATTA larghezza utile 348px + hanging indent 2 spazi)
+      const sampleLines = [
+        "Questa riga di esempio mostra la larghezza effettiva di 348 px e il rientro automatico di due spazi quando va a capo.",
+        "Riga nuova con accenti: perché così è più chiaro."
+      ];
+      const wrapped = wrapTextHanging(sampleLines, pref.font, fontPx, 348);
+      const prevEl = $("previewLyrics");
+      prevEl.innerHTML = "";
+      for (const ln of wrapped.slice(0, 6)) {
+        const d = document.createElement("div");
+        d.className = `lyric-line ${FONT_CLASSES[pref.font]}`;
+        d.style.fontSize = fontPx + "px";
+        d.style.lineHeight = lineH + "px";
+        d.style.paddingLeft = Math.round(ln.indent) + "px";
+        d.textContent = ln.text;
+        prevEl.appendChild(d);
+      }
+
+      // Preview sequenza accordi proporzionata e trasposta
+      $("previewChords").innerHTML = renderChordsBlockHtml(song, pref, fontPx);
+    }
+
+    // =========================================================================
+    // 8. EVENTI UI & CONTROLLI HARDWARE
+    // =========================================================================
+    $("homePrevBtn").addEventListener("click", () => {
+      if (state.homePage > 0) {
+        state.homePage -= 1;
+        renderHome();
+        flashPartial($("homeList"), `Home pagina ${state.homePage + 1}`);
+      }
+    });
+    $("homeNextBtn").addEventListener("click", () => {
+      state.homePage += 1;
+      renderHome();
+      flashPartial($("homeList"), `Home pagina ${state.homePage + 1}`);
+    });
+
+    $("syncBtn").addEventListener("click", () => {
+      state.prevScreenBeforeOverlay = "home";
+      $("syncStats").textContent = `Brani su SD: ${SONGS.length + state.uploadedExtra} · Preferenze locali protette ✓`;
+      showScreen("sync");
+      flashFull("Modalità Sincronizzazione Wi-Fi avviata");
+    });
+    $("simUploadBtn").addEventListener("click", () => {
+      state.uploadedExtra += 1;
+      $("syncStats").textContent = `Ricevuto file .cho · Brani su SD: ${SONGS.length + state.uploadedExtra} · Preferenze locali protette ✓`;
+      flashPartial($("overlaySync"), "Upload simulato via POST /upload?path=/chitarra");
+    });
+    $("syncCloseBtn").addEventListener("click", () => {
+      showScreen("home");
+      renderHome();
+      flashFull("Wi-Fi spento · Elenco brani aggiornato");
+    });
+
+    // Tap centrale area TESTO -> Avanti pagina (rispettando fascia Indietro 0..120px)
+    $("lyricsArea").addEventListener("click", () => turnLyricsPage(1));
+
+    // Toggle GUI / UKE
+    $("instToggle").addEventListener("click", () => {
+      const pref = getSongPref(state.songId);
+      pref.instrument = pref.instrument === "GUI" ? "UKE" : "GUI";
+      savePrefs();
+      $("instToggle").textContent = pref.instrument;
+      renderChordDiagrams();
+      flashPartial($("songRight"), `Strumento salvato per questa canzone: ${pref.instrument}`);
+    });
+
+    // Frecce colonna accordi
+    $("diagPrevBtn").addEventListener("click", () => {
+      if (state.chordPage > 0) {
+        state.chordPage -= 1;
+        renderChordDiagrams();
+        flashPartial($("diagramList"), `Schemi pagina ${state.chordPage + 1}`);
+      }
+    });
+    $("diagNextBtn").addEventListener("click", () => {
+      state.chordPage += 1;
+      renderChordDiagrams();
+      flashPartial($("diagramList"), `Schemi pagina ${state.chordPage + 1}`);
+    });
+
+    // Rotellina Impostazioni
+    $("gearBtn").addEventListener("click", () => {
+      showScreen("settings");
+      renderSettings();
+      flashFull("Impostazioni canzone aperte");
+    });
+
+    // Controlli Impostazioni
+    $("sizeMinus").addEventListener("click", () => {
+      const pref = getSongPref(state.songId);
+      pref.size = Math.max(9, pref.size - 1);
+      savePrefs();
+      renderSettings();
+      flashPartial($("screenSettings"), `Dimensione testo → ${pref.size}`);
+    });
+    $("sizePlus").addEventListener("click", () => {
+      const pref = getSongPref(state.songId);
+      pref.size = Math.min(18, pref.size + 1);
+      savePrefs();
+      renderSettings();
+      flashPartial($("screenSettings"), `Dimensione testo → ${pref.size}`);
+    });
+    document.querySelectorAll("#fontGrid .font-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const pref = getSongPref(state.songId);
+        pref.font = Number(btn.dataset.font);
+        savePrefs();
+        renderSettings();
+        flashPartial($("screenSettings"), `Font selezionato: ${btn.querySelector("small").textContent}`);
+      });
+    });
+    $("keyMinus").addEventListener("click", () => {
+      const pref = getSongPref(state.songId);
+      pref.transpose = Math.max(-6, pref.transpose - 1);
+      savePrefs();
+      renderSettings();
+      flashPartial($("screenSettings"), `Trasposizione → ${pref.transpose} semitoni`);
+    });
+    $("keyPlus").addEventListener("click", () => {
+      const pref = getSongPref(state.songId);
+      pref.transpose = Math.min(6, pref.transpose + 1);
+      savePrefs();
+      renderSettings();
+      flashPartial($("screenSettings"), `Trasposizione → +${pref.transpose} semitoni`);
+    });
+    $("keyVal").addEventListener("click", () => {
+      const pref = getSongPref(state.songId);
+      pref.transpose = 0;
+      savePrefs();
+      renderSettings();
+      flashPartial($("screenSettings"), "Tonalità resettata all'originale (0)");
+    });
+    $("settingsDoneBtn").addEventListener("click", () => {
+      state.lyricsPage = 0;
+      state.chordPage = 0;
+      showScreen("song");
+      renderSong();
+      flashFull("Preferenze canzone salvate");
+    });
+
+    // Wake da Standby / Sleep
+    $("wakePauseBtn").addEventListener("click", () => {
+      showScreen(state.prevScreenBeforeOverlay);
+      flashFull("Wake Guard 3s silenzioso · Ripresa pagina corrente");
+    });
+    $("wakeSleepBtn").addEventListener("click", () => {
+      showScreen(state.prevScreenBeforeOverlay);
+      flashFull("Wake Guard 3s silenzioso · Ripristino schermata");
+    });
+
+    // Tasti hardware esterni
+    $("hwUp").addEventListener("click", () => {
+      if (state.screen === "song") turnLyricsPage(-1);
+      else if (state.screen === "home" && state.homePage > 0) {
+        state.homePage -= 1;
+        renderHome();
+        flashPartial($("homeList"), `UP: Home pag. ${state.homePage + 1}`);
+      }
+    });
+    $("hwDown").addEventListener("click", () => {
+      if (state.screen === "song") turnLyricsPage(1);
+      else if (state.screen === "home") {
+        const before = state.homePage;
+        state.homePage += 1;
+        renderHome();
+        if (state.homePage !== before) flashPartial($("homeList"), `DOWN: Home pag. ${state.homePage + 1}`);
+      }
+    });
+    $("hwPowerShort").addEventListener("click", () => flashFull("POWER breve: pulizia schermo"));
+    $("hwBack").addEventListener("click", () => {
+      if (state.screen === "settings") {
+        state.lyricsPage = 0;
+        showScreen("song");
+        renderSong();
+        flashFull("Indietro → SONG");
+      } else if (state.screen === "song") {
+        showScreen("home");
+        renderHome();
+        flashFull("Indietro → HOME (IL CANTATORE)");
+      } else if (state.screen === "sync") {
+        showScreen("home");
+        renderHome();
+        flashFull("Indietro → HOME");
+      } else {
+        log("Swipe Indietro da HOME tornerebbe al sotto-menu Applicazioni di sistema.");
+      }
+    });
+    $("hwStandby").addEventListener("click", () => {
+      if (state.screen === "pause" || state.screen === "sleep") return;
+      state.prevScreenBeforeOverlay = state.screen;
+      if (state.screen === "song" || state.screen === "settings") {
+        const s = getSong(state.songId);
+        $("pauseTitle").textContent = s.title;
+        $("pauseArtist").textContent = s.artist;
+      } else {
+        $("pauseTitle").textContent = "STANDBY";
+        $("pauseArtist").textContent = "IL CANTATORE";
+      }
+      showScreen("pause");
+      flashFull("Timeout 10 min · Schermata IN PAUSA");
+    });
+    $("hwPowerLong").addEventListener("click", () => {
+      if (state.screen === "sleep") return;
+      if (state.screen !== "pause") state.prevScreenBeforeOverlay = state.screen;
+      showScreen("sleep");
+      flashFull("Spegnimento manuale → /sleep.bmp globale");
+    });
+    $("hwNight").addEventListener("click", () => {
+      state.night = !state.night;
+      $("eink").classList.toggle("night", state.night);
+      $("hwNight").classList.toggle("active", state.night);
+      flashFull(`Modo Notte ${state.night ? "ON" : "OFF"}`);
+    });
+    $("hwGuides").addEventListener("click", () => {
+      state.guides = !state.guides;
+      $("gestureGuides").classList.toggle("hidden", !state.guides);
+      $("hwGuides").classList.toggle("active", state.guides);
+      log(`Guide gesture globali ${state.guides ? "visibili" : "nascoste"}.`);
+    });
+    $("hwReset").addEventListener("click", () => {
+      localStorage.removeItem(STORAGE_KEY);
+      state.prefs = {};
+      state.lyricsPage = 0;
+      state.chordPage = 0;
+      if (state.screen === "song") renderSong();
+      else if (state.screen === "settings") renderSettings();
+      else renderHome();
+      flashFull("Preferenze demo azzerate");
+    });
+
+    // =========================================================================
+    // 9. SCALING RESPONSIVE DELLO SCHERMO 480x800
+    // =========================================================================
+    let currentScale = 1;
+    function getCurrentScale() { return currentScale; }
+
+    function applyScale() {
+      const availW = Math.min(480, window.innerWidth - 68);
+      const availH = Math.max(520, window.innerHeight - 135);
+      currentScale = Math.min(1, availW / 480, availH / 800);
+      // Su desktop grandi mantieni 0.85..1.0 per leggibilità nitida
+      if (window.innerWidth > 900) currentScale = Math.min(0.92, availH / 800);
+      currentScale = Math.max(0.55, Math.round(currentScale * 100) / 100);
+
+      $("eink").style.transform = `scale(${currentScale})`;
+      $("scaler").style.width = Math.round(480 * currentScale) + "px";
+      $("scaler").style.height = Math.round(800 * currentScale) + "px";
+      $("scaleInfo").textContent = `Logico 480×800 · Vista ${Math.round(currentScale * 100)}%`;
+    }
+
+    window.addEventListener("resize", applyScale);
+    applyScale();
+    renderHome();
+  })();
+  </script>
+</body>
+</html>
