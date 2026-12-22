@@ -74,30 +74,33 @@
     - Numero brani caricati sulla MicroSD
     - Pulsante **`CHIUDI`** (alla chiusura ricarica l'elenco brani preservando `chitarra_prefs.json`).
 
-### 3.2 Schermata 2 — `SONG` (Vista Esecuzione)
-Layout fisso a **2 colonne** con divisore verticale netto:
+### 3.2 Schermata 2 — `SONG` (Vista Esecuzione — Opzione B Compatta)
+> Riferimenti visivi `480×800` 1:1 in `my_mod/prototypes/chitarra-refs/` (`sheet_overview.png`, `02_song_6chords_no_arrows.png`, `03_song_9chords_gui.png`, `04_song_9chords_uke.png`, `05_song_size18.png`).
+
+Layout fisso a **2 colonne** con divisore verticale netto (`2 px`):
 
 | Colonna | Larghezza | Contenuto & Regole UX |
 | :--- | :--- | :--- |
-| **Sinistra (Contenuto)** | **`372 px`** (`x: 0..372`, padding interno `12 px` → area utile **`348 px`**) | Divisa verticalmente in:<br>1. **Area Accordi (in alto, altezza variabile):** `TITOLO DELLA CANZONE` + **sezioni uniche senza ripetizioni** (di norma titolo + `3–4` righe, es. `Strofa: Em - G - D - A`, `Rit: C - G - D - Em`, `Bridge: Am - Em - B7`). **Interlinea stretta** (`~1.12–1.18×`). La dimensione del font e l'interlinea **scalano proporzionalmente** al valore `Dimensione testo` scelto in `IMPOSTAZIONI`. Tetto di sicurezza massimo `44%` dell'altezza utile (`~320 px`) per garantire sempre spazio leggibile al testo sotto.<br>2. **Separatore tratteggiato** (`1–2 px`).<br>3. **Area `TESTO` (in basso, altezza residua fino a `y: 744 px`):** solo il testo della canzone. **Cambiare pagina aggiorna esclusivamente questa zona** (titolo, sequenza accordi e colonna schemi restano fermi!).<br>• **Tap nella zona centrale/destra del testo** (`x ≥ 120 px`, rispettando il quarto sinistro `0–120 px` riservato allo swipe globale Indietro) → **pagina successiva**.<br>• **Tasti fisici:** `UP` = pagina precedente, `DOWN` = pagina successiva.<br>• **Rientro sporgente (*hanging indent*):** quando un verso è troppo lungo e va a capo automaticamente, ogni riga di continuazione inizia **rientrata di 2 spazi** (es. `2 × larghezza spazio` del font attivo) così non si confonde mai con un nuovo verso voluto.<br>• **Indicatore pagina discreto** (es. `1/3`) nell'angolo inferiore destro dell'area testo, sopra il margine di sicurezza `56 px` dal bordo basso. |
-| **Destra (Schemi)** | **`108 px`** (`x: 372..480`, bordo sinistro `2 px`) | Tre zone verticali:<br>1. **Alto (`y: 6..52 px`):** pulsante **`GUI` / `UKE`** (mostra lo strumento attivo e al tap alterna tra **chitarra 6 corde** e **ukulele 4 corde**; salvato per singola canzone).<br>2. **Centro (`y: 58..678 px`):** colonna verticale **`SCHEMI DEGLI ACCORDI`** (fino a **4–5 diagrammi** visibili contemporaneamente, ~`112–120 px` ciascuno con nome accordo + diagramma vettoriale 1-bit nitido).<br>• **Tap sul singolo schema:** passa alla diteggiatura alternativa successiva (ciclo **max 4 varianti** `1→2→3→4→1`, salvato per singola canzone). **Nessun pallino o numero sotto il diagramma.**<br>• **Frecce `▲` / `▼`:** compaiono **solo** quando la canzone contiene più accordi di quanti entrino nella colonna (es. `> 5` accordi unici), permettendo di scorrere il gruppo di schemi.<br>3. **Basso (`y: 686..740 px`):** pulsante **rotellina `⚙`** che apre `IMPOSTAZIONI` per la canzone corrente (sopra la fascia di sicurezza `60 px` dello swipe Home). |
+| **Sinistra (Contenuto)** | **`398 px`** (`x: 0..398`, bordo dx `2 px` → `396 px` interni, padding `10 px` → area utile **`376 px`**) | Divisa verticalmente in:<br>1. **Area Accordi (in alto, altezza variabile):** `TITOLO DELLA CANZONE` + **sezioni uniche senza ripetizioni** (di norma titolo + `3–4` righe, es. `Strofa: Am - G - F - E7`, `Rit: C - G - Dm - Am - E7`). **Interlinea stretta** (`~1.18×`). Dimensione font e interlinea **scalano proporzionalmente** al valore `Dimensione testo` scelto in `IMPOSTAZIONI`. Tetto di sicurezza massimo `330 px` (~`41%`) per garantire sempre spazio leggibile al testo sotto.<br>2. **Separatore tratteggiato** (`2 px`).<br>3. **Area `TESTO` (in basso, altezza residua fino a `y: 740 px`):** solo il testo della canzone. **Cambiare pagina aggiorna esclusivamente questa zona** (titolo, sequenza accordi e colonna schemi restano fermi!).<br>• **Tap nella zona centrale/destra del testo** (`x ≥ 120 px`, rispettando il quarto sinistro `0–120 px` riservato allo swipe globale Indietro) → **pagina successiva**.<br>• **Tasti fisici:** `UP` = pagina precedente, `DOWN` = pagina successiva.<br>• **Rientro sporgente (*hanging indent*):** quando un verso è troppo lungo e va a capo automaticamente, ogni riga di continuazione inizia **rientrata di 2 spazi** (min `12 px`).<br>• **Indicatore pagina discreto** (es. `1/2`) in basso a destra dell'area testo (`bottom: 62 px`, sopra il margine sicuro `60 px` dallo swipe Home). |
+| **Destra (Schemi — Opzione B)** | **`82 px`** (`x: 398..480`, padding `3 px`, ≈ **`8,9 mm`** a `235 PPI`) | Tre zone verticali:<br>1. **Alto (`y: 8..50 px`):** pulsante **`GUI` / `UKE`** (`74×42 px`, alterna chitarra 6 corde ↔ ukulele 4 corde; salvato per singola canzone).<br>2. **Centro (`y: 55..689 px`):** colonna verticale **`SCHEMI DEGLI ACCORDI`** (`74×76 px` SVG ciascuno, corde centrate: 6 corde chitarra con passo `~11,2 px` e pallini `r = 3,7 px`; 4 corde ukulele con `r = 4,2 px`).<br>• **Numero tasto alto inline (`baseFret > 1`):** mostrato **accanto al nome accordo** (es. **`Bm 2f`**) anziché in una colonna vuota a sinistra della tastiera → fa risparmiare ~`19 px` di larghezza!<br>• **Fino a `6` accordi unici:** tutti visibili insieme **senza frecce**.<br>• **Da `7+` accordi unici:** compaiono automaticamente le frecce **`▲` / `▼`** (`74×24 px`) con **`5` schemi per pagina**.<br>• **Tap sul singolo schema:** passa alla diteggiatura alternativa successiva (ciclo **max 4 varianti** `1→2→3→4→1`, salvato per singola canzone). **Nessun pallino o numero sotto il diagramma.**<br>• **Nota hardware `SSD2677`:** disegnare i simboli `×` e `○` leggermente spessi (`≥ 1,2–1,4 px`) per massima nitidezza a 1-bit senza frontlight.<br>3. **Basso (`y: 694..740 px`):** pulsante **rotellina `⚙`** (`74×46 px`) che apre `IMPOSTAZIONI` per la canzone corrente (**`60 px` di margine sicuro** sopra il bordo inferiore per lo swipe Home). |
 
 ### 3.3 Schermata 3 — `IMPOSTAZIONI SONG`
 Schermata pulita 1-bit con tutte le impostazioni **legate alla sola canzone aperta**:
 
-1. **Header:** titolo **`IMPOSTAZIONI`** (sottotitolo discreto con titolo canzone).
-2. **`Dimensione testo`:** controlli **`[ — ]`**  **`11`**  **`[ + ]`** (range `9 – 18`, step `1`).
+1. **Header:** titolo **`IMPOSTAZIONI`** (sottotitolo su 1 riga: `<Titolo> · <px> px (~<mm> mm @ 235 PPI)`).
+2. **`Dimensione testo`:** controlli **`[ — ]`**  **`12`**  **`[ + ]`** (range `9 – 18`, step `1`).
    - Aggiorna **in tempo reale** sia la `Preview testo` sia la `Preview sequenza accordi` (con interlinea proporzionata alla dimensione del font).
-3. **`Font`:** 4 pulsanti riquadrati affiancati (`Serif`, `Sans`, `Thin`, `Sempl.`).
-   - Quello attivo è **evidenziato/evidenziato a tratteggio 1-bit (o inversione netta)** in stile e-ink.
+   - *Riferimento scala fisica (`1 px = 0,108 mm` @ `235 PPI`):* `12` ≈ `15 px` (`~1,6 mm`), `15` ≈ `19 px` (`~2,1 mm`), `18` ≈ `23 px` (`~2,5 mm`).
+3. **`Font`:** 4 pulsanti riquadrati affiancati (`SERIF`, `SANS`, `THIN`, `SEMPL.`).
+   - Quello attivo è **evidenziato con fondo scuro / tratteggio 1-bit + bordo `3 px`**.
 4. **Riquadro `Preview testo`:**
-   - **Larghezza utile esatta = `348 px`** (identica alla colonna testo reale su `480 px`), così l'utente vede esattamente dove va a capo la riga e come rende il **rientro di 2 spazi**.
+   - **Larghezza utile esatta = `376 px`** (identica alla colonna testo reale di `SONG`, box `400 px` con bordo `2 px` e padding `10 px`), altezza fissa `136 px` che mostra **solo righe intere** (`Math.floor(116 / lineH)`) senza mai tagliare una riga a metà.
 5. **`Tonalità` (Semitoni):** controlli **`[ — ]`**  **`0`**  **`[ + ]`** (range `-6 ... +6` semitoni rispetto alla tonalità originale).
    - Tap sul numero **`0`** riporta istantaneamente la tonalità all'originale (`0`).
    - Micro-etichetta di supporto accanto: es. `Orig: Em → F#m` (e `Capo 2` se definito nel file canzone).
 6. **Riquadro `Preview sequenza accordi`:**
-   - Mostra le sezioni uniche della canzone corrente **trasposte live** e disegnate con il font, la dimensione e l'interlinea proporzionata attuali.
-7. **Pulsante di chiusura `✓ FATTO`:** posizionato nella fascia bassa sopra il margine di sicurezza `60 px` dello swipe Home (salva le modifiche e torna a `SONG`; anche lo swipe globale SX→DX applica e ritorna).
+   - Stessa larghezza utile **`376 px`**, mostra le sezioni uniche della canzone corrente **trasposte live** e disegnate con il font, la dimensione e l'interlinea proporzionata attuali.
+7. **Pulsante di chiusura `✓ FATTO`:** posizionato nella fascia bassa sopra il margine di sicurezza `62 px` dello swipe Home (salva le modifiche e torna a `SONG`; anche lo swipe globale SX→DX applica e ritorna).
 
 ---
 
@@ -107,10 +110,10 @@ Mappatura proposta sui 4 font già presenti nel firmware (ispirata al picker di 
 
 | Slot UI | Etichetta | Sorgente Firmware Reale | Nota Tecnica per l'Agente C++ |
 | :--- | :--- | :--- | :--- |
-| `0` | **`Serif`** | `Reading Serif` (`kReadingFontId` / `kReadingBoldFontId`) | Leggibile, caldo, da canzoniere classico. |
-| `1` | **`Sans`** | `Noto Sans` (`NOTOSANS_12/14/16/18_FONT_ID`) | Pulito e rotondo, ottimo anche a corpi piccoli. |
-| `2` | **`Thin`** | `Instrument Serif` (`kSerifTitleFontId` / `kSerifTileFontId`) | Tratto fine/condensato che fa stare più caratteri in `348 px`. |
-| `3` | **`Sempl.`** | `Toybox UI` / `Noto Sans` compatto (o font geometrico completo) | **Attenzione:** `DigitFont::Minimal` in Sudoku disegna solo cifre `1–9` vettoriali. Per i testi italiani serve un font con tutti gli accenti (`à è é ì ò ù`): verificare la copertura con `readingCutsCarry()`. |
+| `0` | **`SERIF`** | `Reading Serif` (`kReadingFontId` / `kReadingBoldFontId`) | Leggibile, caldo, da canzoniere classico. |
+| `1` | **`SANS`** | `Noto Sans` (`NOTOSANS_12/14/16/18_FONT_ID`) | Pulito e rotondo, ottimo anche a corpi piccoli. |
+| `2` | **`THIN`** | `Instrument Serif` (`kSerifTitleFontId` / `kSerifTileFontId`) | Tratto fine/condensato che fa stare più caratteri in `376 px`. |
+| `3` | **`SEMPL.`** | `Toybox UI` / `Noto Sans` compatto (o font geometrico completo) | **Attenzione:** `DigitFont::Minimal` in Sudoku disegna solo cifre `1–9` vettoriali. Per i testi italiani serve un font con tutti gli accenti (`à è é ì ò ù`): verificare la copertura con `readingCutsCarry()`. |
 
 ---
 

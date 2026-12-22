@@ -331,7 +331,7 @@
       background: var(--white);
     }
     .song-left {
-      width: 374px; /* 372px interni dopo border-right 2px -> 348px utili esatti */
+      width: 398px; /* 396px interni dopo border-right 2px -> 376px utili con padding 10px */
       height: 800px;
       display: flex;
       flex-direction: column;
@@ -339,7 +339,7 @@
       flex-shrink: 0;
     }
     .chords-box {
-      padding: 10px 12px 9px;
+      padding: 10px 10px 8px;
       border-bottom: 2px dashed var(--black);
       flex-shrink: 0;
       overflow: hidden;
@@ -374,12 +374,12 @@
     .lyrics-area {
       flex: 1;
       position: relative;
-      padding: 10px 12px 60px; /* 60px bottom safe area sopra swipe Home */
+      padding: 10px 10px 60px; /* 60px bottom safe area sopra swipe Home */
       overflow: hidden;
       cursor: pointer;
     }
     .lyrics-lines {
-      width: 100%; /* 348px esatti */
+      width: 100%; /* 376px esatti */
       height: 100%;
       overflow: hidden;
     }
@@ -390,7 +390,7 @@
     }
     .lyrics-page-indicator {
       position: absolute;
-      right: 12px;
+      right: 10px;
       bottom: 62px;
       font-size: 12px;
       font-weight: 700;
@@ -402,28 +402,28 @@
       pointer-events: none;
     }
 
-    /* Colonna destra: GUI/UKE + Diagrammi + Ingranaggio */
+    /* Colonna destra Opzione B: 82px (GUI/UKE + fino a 6 schemi senza frecce + Ingranaggio) */
     .song-right {
-      width: 106px;
+      width: 82px;
       height: 800px;
       display: flex;
       flex-direction: column;
       align-items: center;
-      padding: 8px 5px 60px; /* 60px margine swipe Home */
-      gap: 6px;
+      padding: 8px 3px 60px; /* 60px margine swipe Home */
+      gap: 5px;
       flex-shrink: 0;
     }
     .inst-toggle {
-      width: 92px;
-      height: 44px;
-      border: 2.5px solid var(--black);
+      width: 74px;
+      height: 42px;
+      border: 2px solid var(--black);
       border-radius: 5px;
       background: var(--black);
       color: var(--white);
       font-family: inherit;
-      font-size: 16px;
+      font-size: 15px;
       font-weight: 800;
-      letter-spacing: 0.06em;
+      letter-spacing: 0.05em;
       cursor: pointer;
       flex-shrink: 0;
     }
@@ -438,18 +438,18 @@
       flex-direction: column;
       align-items: center;
       justify-content: space-between;
-      gap: 4px;
+      gap: 3px;
       overflow: hidden;
       padding: 2px 0;
     }
     .diagram-arrow {
-      width: 92px;
-      height: 30px;
+      width: 74px;
+      height: 24px;
       border: 2px solid var(--black);
-      border-radius: 4px;
+      border-radius: 3px;
       background: var(--white);
       color: var(--black);
-      font-size: 14px;
+      font-size: 12px;
       font-weight: 800;
       display: flex;
       align-items: center;
@@ -472,14 +472,14 @@
       flex-direction: column;
       align-items: center;
       justify-content: space-evenly;
-      gap: 2px;
+      gap: 1px;
     }
     .chord-card {
-      width: 96px;
+      width: 76px;
       display: flex;
       flex-direction: column;
       align-items: center;
-      padding: 2px 0 1px;
+      padding: 1px 0;
       background: transparent;
       border: 1.5px solid transparent;
       border-radius: 4px;
@@ -492,15 +492,23 @@
       background: rgba(20, 20, 18, 0.08);
     }
     .chord-card-name {
-      font-size: 16px;
+      font-size: 15px;
       font-weight: 800;
       line-height: 1.05;
       margin-bottom: 1px;
+      display: flex;
+      align-items: baseline;
+      gap: 3px;
+    }
+    .chord-fret-inline {
+      font-size: 10px;
+      font-weight: 700;
+      opacity: 0.85;
     }
     .gear-btn {
-      width: 92px;
-      height: 50px;
-      border: 2.5px solid var(--black);
+      width: 74px;
+      height: 46px;
+      border: 2px solid var(--black);
       border-radius: 5px;
       background: var(--white);
       color: var(--black);
@@ -622,10 +630,10 @@
       margin-bottom: -6px;
       opacity: 0.78;
     }
-    /* Larghezza interna ESATTA 348px (376 - 4 border - 24 padding = 348) */
+    /* Larghezza interna ESATTA 376px (400 - 4 border - 20 padding = 376) */
     .preview-box {
-      width: 376px;
-      padding: 8px 12px;
+      width: 400px;
+      padding: 8px 10px;
       border: 2px solid var(--black);
       border-radius: 4px;
       background: var(--white);
@@ -914,7 +922,7 @@
                 </div>
               </div>
 
-              <div class="preview-label">Preview testo (larghezza reale 348 px · rientro 2 spazi)</div>
+              <div class="preview-label">Preview testo (larghezza reale 376 px · rientro 2 spazi)</div>
               <div class="preview-box lyrics-preview" id="previewLyrics"></div>
 
               <div class="setting-row">
@@ -1310,37 +1318,37 @@
 
     function renderChordSvg(voicing, instrument) {
       const strings = instrument === "GUI" ? 6 : 4;
-      const w = 92;
-      const h = 98;
-      const left = strings === 6 ? 19 : 25;
-      const right = w - (strings === 6 ? 12 : 20);
-      const top = 17;
-      const bottom = 88;
+      const w = 74;
+      const h = 76;
+      const left = strings === 6 ? 9 : 14;
+      const right = w - (strings === 6 ? 9 : 14);
+      const top = 15;
+      const bottom = 71;
       const fretCount = 4;
       const stepX = (right - left) / (strings - 1);
       const stepY = (bottom - top) / fretCount;
 
       const svgParts = [];
-      // Capotasto spesso se baseFret === 1, altrimenti etichetta tasto (es. 3fr)
+      // Capotasto spesso se baseFret === 1; se > 1 il numero tasto è mostrato inline col nome (es. Bm 2f)
       if (voicing.baseFret === 1) {
-        svgParts.push(`<rect x="${left - 1}" y="${top - 3}" width="${right - left + 2}" height="4" fill="currentColor" />`);
+        svgParts.push(`<rect x="${left - 1}" y="${top - 3}" width="${right - left + 2}" height="3.5" fill="currentColor" />`);
       } else {
         svgParts.push(`<line x1="${left}" y1="${top}" x2="${right}" y2="${top}" stroke="currentColor" stroke-width="1.5" />`);
-        svgParts.push(`<text x="${left - 4}" y="${top + stepY * 0.65}" font-size="9" font-weight="800" text-anchor="end" fill="currentColor">${voicing.baseFret}</text>`);
       }
 
       // Tasti orizzontali
       for (let f = 1; f <= fretCount; f++) {
         const y = top + f * stepY;
-        svgParts.push(`<line x1="${left}" y1="${y}" x2="${right}" y2="${y}" stroke="currentColor" stroke-width="1.2" />`);
+        svgParts.push(`<line x1="${left}" y1="${y}" x2="${right}" y2="${y}" stroke="currentColor" stroke-width="1.05" />`);
       }
       // Corde verticali
       for (let s = 0; s < strings; s++) {
         const x = left + s * stepX;
-        svgParts.push(`<line x1="${x}" y1="${top}" x2="${x}" y2="${bottom}" stroke="currentColor" stroke-width="1.25" />`);
+        svgParts.push(`<line x1="${x}" y1="${top}" x2="${x}" y2="${bottom}" stroke="currentColor" stroke-width="1.15" />`);
       }
 
-      // Rileva semplice barrè grafico se il tasto minimo appare su >= 3 corde (con nessuna corda aperta in mezzo)
+      // Rileva semplice barrè grafico se il tasto minimo appare su >= 3 corde (nessuna corda aperta in mezzo)
+      const dotR = strings === 6 ? 3.7 : 4.2;
       const relFrets = voicing.frets.map(f => (f > 0 ? f - voicing.baseFret + 1 : f));
       const minPressed = relFrets.filter(f => f > 0).reduce((a, b) => Math.min(a, b), 99);
       const barreIndices = relFrets.map((f, idx) => (f === minPressed ? idx : -1)).filter(i => i >= 0);
@@ -1352,7 +1360,7 @@
           const y = top + (minPressed - 0.5) * stepY;
           const x1 = left + first * stepX;
           const x2 = left + last * stepX;
-          svgParts.push(`<rect x="${x1 - 3.5}" y="${y - 4}" width="${x2 - x1 + 7}" height="8" rx="4" fill="currentColor" />`);
+          svgParts.push(`<rect x="${x1 - dotR + 0.5}" y="${y - dotR + 0.3}" width="${x2 - x1 + dotR * 2 - 1}" height="${dotR * 2 - 0.6}" rx="${dotR}" fill="currentColor" />`);
         }
       }
 
@@ -1361,12 +1369,12 @@
         const x = left + s * stepX;
         const rf = relFrets[s];
         if (rf < 0) {
-          svgParts.push(`<text x="${x}" y="${top - 5}" font-size="10" font-weight="800" text-anchor="middle" fill="currentColor">×</text>`);
+          svgParts.push(`<text x="${x}" y="${top - 4.5}" font-size="9.5" font-weight="800" text-anchor="middle" fill="currentColor">×</text>`);
         } else if (rf === 0) {
-          svgParts.push(`<circle cx="${x}" cy="${top - 8}" r="3" fill="none" stroke="currentColor" stroke-width="1.4" />`);
+          svgParts.push(`<circle cx="${x}" cy="${top - 7.2}" r="2.7" fill="none" stroke="currentColor" stroke-width="1.3" />`);
         } else if (rf <= fretCount) {
           const y = top + (rf - 0.5) * stepY;
-          svgParts.push(`<circle cx="${x}" cy="${y}" r="${strings === 6 ? 4.2 : 4.6}" fill="currentColor" />`);
+          svgParts.push(`<circle cx="${x}" cy="${y}" r="${dotR}" fill="currentColor" />`);
         }
       }
 
@@ -1389,7 +1397,7 @@
         ],
         lyrics: [
           "[Testo dimostrativo per prova impaginazione e rientro di 2 spazi]",
-          "Prima riga della strofa con una frase piuttosto lunga che supera i 348 pixel reali della colonna testo e va quindi a capo automaticamente.",
+          "Prima riga della strofa con una frase piuttosto lunga che supera i 376 pixel reali della colonna testo e va quindi a capo automaticamente.",
           "Seconda riga corta.",
           "Terza riga molto articolata che serve a verificare subito quanto è comodo riconoscere una continuazione rispetto a un verso nuovo.",
           "",
@@ -1865,7 +1873,7 @@
         const availH = Math.max(160, 800 - boxH - 10 - 60); // padding top 10 + safe bottom 60
         const linesPerPage = Math.max(3, Math.floor(availH / lineH));
 
-        const wrapped = wrapTextHanging(song.lyrics, pref.font, fontPx, 348);
+        const wrapped = wrapTextHanging(song.lyrics, pref.font, fontPx, 376);
         const pages = [];
         let i = 0;
         while (i < wrapped.length) {
@@ -1916,8 +1924,8 @@
       const song = getSong(state.songId);
       const pref = getSongPref(song.id);
       const chords = collectUniqueChords(song, pref);
-      const needArrows = chords.length > 5;
-      const perPage = needArrows ? 4 : 5;
+      const needArrows = chords.length > 6;
+      const perPage = needArrows ? 5 : 6;
       const totalPages = Math.max(1, Math.ceil(chords.length / perPage));
       if (state.chordPage >= totalPages) state.chordPage = totalPages - 1;
       if (state.chordPage < 0) state.chordPage = 0;
@@ -1936,10 +1944,12 @@
       for (const ch of slice) {
         const voicings = getVoicings(ch.diagramKey, pref.instrument);
         const idx = (pref.voicings[ch.diagramKey] || 0) % voicings.length;
+        const v = voicings[idx];
+        const fretInline = v.baseFret > 1 ? `<span class="chord-fret-inline">${v.baseFret}f</span>` : "";
         const btn = document.createElement("button");
         btn.className = "chord-card";
         btn.title = "Tocca per cambiare diteggiatura alternativa (max 4)";
-        btn.innerHTML = `<div class="chord-card-name">${escapeHtml(ch.label)}</div>${renderChordSvg(voicings[idx], pref.instrument)}`;
+        btn.innerHTML = `<div class="chord-card-name"><span>${escapeHtml(ch.label)}</span>${fretInline}</div>${renderChordSvg(v, pref.instrument)}`;
         // NESSUN pallino sotto il diagramma (scelta esplicita dell'utente)
         btn.addEventListener("click", () => {
           pref.voicings[ch.diagramKey] = (idx + 1) % Math.min(4, voicings.length);
@@ -1990,13 +2000,13 @@
         ? `Originale: ${song.key}${capoTxt}`
         : `Orig: ${song.key} → ${newKey}${capoTxt}`;
 
-      // Preview testo (ESATTA larghezza utile 348px + hanging indent 2 spazi, solo righe intere)
+      // Preview testo (ESATTA larghezza utile 376px + hanging indent 2 spazi, solo righe intere)
       const mmEm = (fontPx / 235 * 25.4).toFixed(1);
       const sampleLines = [
-        "Questa riga di esempio mostra la larghezza effettiva di 348 px e il rientro automatico di due spazi quando va a capo.",
+        "Questa riga di esempio mostra la larghezza effettiva di 376 px e il rientro automatico di due spazi quando va a capo.",
         "Riga nuova con accenti: perché così è più chiaro."
       ];
-      const wrapped = wrapTextHanging(sampleLines, pref.font, fontPx, 348);
+      const wrapped = wrapTextHanging(sampleLines, pref.font, fontPx, 376);
       const maxPreviewLines = Math.max(2, Math.floor(116 / lineH)); // 136 - 4 border - 16 padding = 116px
       const prevEl = $("previewLyrics");
       prevEl.innerHTML = "";
