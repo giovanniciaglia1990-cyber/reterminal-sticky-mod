@@ -55,27 +55,29 @@
 > Prototipo cliccabile di riferimento: `my_mod/prototypes/viaggio.html`.
 
 ### 3.1 Schermata 1 — `VIAGGIATORE` (Variabili del Viaggio — Pagina Unica)
-Layout 1-bit ad alto contrasto, margini laterali `12 px` (`456 px` utili), **senza scroll**:
+Layout 1-bit ad alto contrasto, margini laterali `12 px` (`456 px` utili), **senza scroll**, pulito da micro-testi illeggibili su display reale **`3,97"` (`52×86 mm` @ `235 PPI`, `1 px = 0,108 mm`)**:
 
-| Fascia verticale | Altezza | Contenuto & Regole UX |
-| :--- | :--- | :--- |
-| **Header scuro** (`y: 0–60 px`) | `60 px` | Sinistra: **`VIAGGIATORE`** in grassetto. Destra: micro-stato `Auto-save` / stato lavatrice (`LAV: AUTO` o `MAN`). Nessun bottone delicato sul bordo superiore (zero conflitto con Centro di Controllo). |
-| **Blocco Numerico** (`y: 68–206 px`) | `138 px` | • Riga 1: **`Giorni`** `[ − ]  N  [ + ]` (`1–30`, step `1`) + riepilogo rapido a destra (`Intimo ×X` / `cap 8`).<br>• Riga 2: **`T min`** `[ − ]  X°  [ + ]` e **`T max`** `[ − ]  Y°  [ + ]` (step `5°C`, vincolo coerente `T min ≤ T max`). |
-| **`Luogo`** (`y: 214–318 px`) | `104 px` | 3 pill grandi affiancate: **`Verona`** · **`Reggio Cal.`** · **`Altro`**. Sotto, una riga descrittiva dinamica riassume l'effetto automatico (es. *"Lavatrice: Sì · Chiavi Verona · No asciugamano · Ciabatte solo estate"*). Al cambio luogo, `Lavatrice` eredita il default del luogo (`Sì` per Verona/Reggio, `No` per Altro) azzerando eventuale override manuale precedente. |
-| **`Mezzo`** (`y: 326–398 px`) | `72 px` | 4 pill compatte: **`Auto`** · **`Treno`** · **`Aereo mano`** · **`Aereo stiva`**. |
-| **Toggle Opzioni** (`y: 406–564 px`) | `158 px` | Griglia `2 colonne × 3 righe` di chip grandi (`≥ 46 px` altezza):<br>• **`Lavatrice`** *(mostra tag `[auto]` o `[man.]`)* | **`Estero`**<br>• **`Evento lavoro`** | **`Lavoro al PC`**<br>• **`Mare / Sport`** | Riquadro sintetico info meteo/regole |
-| **`Meteo`** (`y: 572–646 px`) | `74 px` | 3 toggle multipli indipendenti: **`Sole`** · **`Pioggia`** · **`Vento/Freddo`**. |
-| **Pulsante Porta** (`y: 660–730 px`) | `70 px` | Bottone primario nero 1-bit a tutta larghezza: **`[ Apri Checklist (N voci) › ]`** *(conteggia tutte le voci da mettere in valigia attualmente incluse, comprese quelle dentro `Beauty & Salute` e gli `Extra` manuali)*. Se presenti spunte già fatte, aggiunge `· M da fare`. |
-| **Zona Sicura Home** (`y: 740–800 px`) | `60 px` | Completamente libera per lo swipe globale **Home** (solo eventuale micro-hint testuale discreto centrato). |
+| Fascia verticale | Contenuto & Regole UX |
+| :--- | :--- |
+| **Header scuro** (`58 px`) | Sinistra: **`VIAGGIATORE`** in grassetto (`24 px` ≈ `2,6 mm`). Destra: micro-stato `AUTO-SAVE SD` / `LAV: SÌ/NO`. Nessun bottone sul bordo superiore (zero conflitto con Centro di Controllo). |
+| **Blocco Numerico** (`Giorni` + `T min/T max`) | • Riga 1: **`Giorni`** `[ − ]  N  [ + ]` (`1–30`, step `1`, pulito senza riquadro *Intimo ×N / Giorni + 2* accanto).<br>• Riga 2: **`T min`** `[ − ]  X°  [ + ]` e **`T max`** `[ − ]  Y°  [ + ]` (step `5°C`, vincolo coerente `T min ≤ T max`). |
+| **`Luogo`** | Solo titolo `LUOGO` + 3 pill grandi (`48 px` ≈ `5,2 mm`): **`Verona`** · **`Reggio Cal.`** · **`Altro`**. **Nessun sottotitolo né nota piccola sotto** (mantenere massima leggibilità fisica). Al cambio luogo, `Lavatrice` eredita comunque il default (`Sì` per Verona/Reggio, `No` per Altro) azzerando eventuale override manuale precedente. |
+| **`Mezzo`** | 4 pill ampie (`46 px` ≈ `5,0 mm`): **`Auto`** · **`Treno`** · **`Aereo mano`** · **`Aereo stiva`**. *(Se `Aereo mano`, breve badge ad alto contrasto nell'intestazione: `Liquidi ≤100 ml`.)* |
+| **`Opzioni viaggio`** | Solo titolo `OPZIONI VIAGGIO` + griglia simmetrica `2 colonne × 3 righe` di chip grandi (`48 px` ≈ `5,2 mm`):<br>• **`Lavatrice`** *(mostra tag `[auto]` o `[man.]`)* | **`Estero`**<br>• **`Evento lavoro`** | **`Lavoro al PC`**<br>• **`Mare / Sport`** *(larghezza piena 2 colonne, senza riquadro riassuntivo)* |
+| **`Meteo previsto`** | 3 toggle multipli indipendenti (`46 px` ≈ `5,0 mm`): **`Sole`** · **`Pioggia`** · **`Vento/Freddo`**. |
+| **Pulsante Porta** (`64 px`) | Bottone primario nero 1-bit a tutta larghezza (`20 px` bold): **`[ Apri Checklist (N voci) › ]`** *(conteggia tutte le voci da mettere in valigia attualmente incluse, comprese quelle dentro `Beauty & Salute` e gli `Extra` manuali)*. Se presenti spunte già fatte, aggiunge `· M da fare`. |
+| **Zona Sicura Home** (`60 px`) | Completamente libera per lo swipe globale **Home** (`y: 740–800 px`). |
+
+> **Scala fisica reale (`235 PPI`):** evitare sempre testo sotto `12–13 px` (`1,3–1,4 mm`); usare **`15–16 px` (`1,6–1,7 mm`)** per voci lista/bottoni e **`≥ 44–48 px` (`4,8–5,2 mm`)** per tutti i target touch.
 
 ### 3.2 Schermata 2 — Checklist Generata (Paginata, Partial Refresh)
-- **Header compatto (`y: 0–64 px`):** pulsante `‹ Vars` (ritorno a Schermata 1 oltre allo swipe SX→DX), stato **`X / N spuntate`** e micro-barra progresso 1-bit.
-- **Barra comandi (`y: 68–118 px`):**
+- **Header compatto (`60 px`):** pulsante `‹ Vars` (ritorno a Schermata 1 oltre allo swipe SX→DX), stato **`X / N spuntate`** e micro-barra progresso 1-bit.
+- **Barra comandi (`48 px`):**
   - Toggle **`Solo mancanti`**: filtra in tempo reale mostrando solo le voci non spuntate (incluso `Beauty & Salute` se contiene almeno una voce mancante; nasconde le categorie già completate).
   - Pulsante **`Reset`**: apre il dialogo 1-tap con **3 scelte**: **`Solo spunte`** (azzera solo le checkbox mantenendo variabili e override), **`Nuovo viaggio (tutto)`** (azzera spunte, override e variabili e torna a Schermata 1), **`Annulla`**.
   - **Avviso `Aereo mano`:** se `Mezzo = Aereo mano`, compare una fascia sottile 1-bit (`Liquidi ≤ 100 ml · Controlla [Ingombro]`).
-- **Corpo Lista Paginato (`y: 124–686 px`):**
-  - Righe touch ampie (**`46 px`**), **no scroll continuo**: ogni cambio pagina ricalcola e ridisegna in modo netto.
+- **Corpo Lista Paginato:**
+  - Righe touch ampie (**`44–46 px`**), **no scroll continuo**: ogni cambio pagina ricalcola e ridisegna in modo netto.
   - Ordine fisso delle sezioni:
     1. **Categorie da mettere in valigia** (`Documenti & Tasca`, `Abbigliamento`, `Elegante / Lavoro`, `Beauty & Salute` *(sottolista espandibile)*, `Salute / Comfort`, `Tech & Foto/Video`).
        - Quantità allineata a destra in grassetto (**`×N`**). Eccezione esplicita: **`Camicia elegante`** è senza numero (scelta manuale dell'utente).
@@ -83,9 +85,9 @@ Layout 1-bit ad alto contrasto, margini laterali `12 px` (`456 px` utili), **sen
        - **Sottolista `Beauty & Salute`:** mostrata chiusa come riga riepilogativa **`▸ Beauty & Salute (X/Y)`**; 1 tap la espande/richiude inline (**`▾ Beauty & Salute (X/Y)`**).
        - **Interazione sulle voci:** **tap breve** = spunta/despunta (*partial refresh* della sola riga + salvataggio immediato su SD); **pressione lunga (`~600 ms`)** = rimuove temporaneamente la voce spostandola in **`Esclusi dalla formula`** marcata **`Rimosso`**.
     2. **`Prima di uscire di casa`:** spazzatura, finestre chiuse, gas/acqua/riscaldamento, frigo, caricabatterie staccati (spuntabili con 1 tap, conteggiati separatamente dalla valigia).
-    3. **`Esclusi dalla formula (K)`:** elenco informativo delle voci escluse dalle regole correnti (con motivo sintetico tra parentesi, es. *`T min > 10°`*, *`Già a Verona`*, *`Rimosso a mano`*). **1 tap** su una voce la riporta subito nella checklist marcata **`[Extra]`** (override bidirezionale).
-- **Barra Paginazione (`y: 690–736 px`):** controlli **`◄  P / T  ►`** allineati con i tasti fisici `UP` / `DOWN`.
-- **Zona Sicura Home (`y: 740–800 px`):** `60 px` liberi per la gesture globale Home.
+    3. **`Esclusi dalla formula (K)`:** elenco compatto **su una sola riga per voce** (**senza** sottotitolo col motivo dell'esclusione, troppo piccolo per risultare leggibile sul pannello reale da `3,97"`). Restano visibili solo il nome voce (`16 px`), icona **`+`** e l'eventuale badge **`[Rimosso]`** se tolta a mano. **1 tap** riporta subito la voce nella checklist marcata **`[Extra]`** (override bidirezionale).
+- **Barra Paginazione (`46 px`):** controlli **`◄  P / T  ►`** allineati con i tasti fisici `UP` / `DOWN`.
+- **Zona Sicura Home (`60 px`):** `60 px` liberi per la gesture globale Home (`y: 740–800 px`).
 
 ---
 
@@ -153,6 +155,7 @@ Layout 1-bit ad alto contrasto, margini laterali `12 px` (`456 px` utili), **sen
 | Beauty & Salute | Crema solare (`crema_solare`) | `beachSport \|\| (sun && tMax >= 25) \|\| (place == "reggio" && tMax >= 25)` | `×1` | — | Sottolista espandibile |
 | Beauty & Salute | Sacchetto zip liquidi ≤ 100 ml (`sacchetto_liquidi`) | `transport == "aereo_mano"` | `×1` | — | Avviso sicurezza aeroporto |
 | Salute / Comfort | Cuscino per il reflusso (`cuscino_reflusso`) | `(place == "verona" \|\| place == "reggio") && days >= 5` | `×1` | — | `bulky_carryon: true` |
+| Salute / Comfort | Cuscino da collo (`cuscino_collo`) | Sempre | `×1` | — | — |
 | Tech & Foto/Video | Caricabatterie multiplo (`caricatore_multiplo`) | `days >= 3 \|\| workPc` | `×1` | — | Sostituisce il singolo |
 | Tech & Foto/Video | Caricabatteria singolo (`caricatore_singolo`) | `days < 3 && !workPc` | `×1` | — | Solo soggiorni brevi senza PC |
 | Tech & Foto/Video | Cavi (USB-C, ecc.) (`cavi_usb`) | Sempre | `×1` | — | Separati dal caricatore |
