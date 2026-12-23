@@ -1,0 +1,2479 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>reTerminal Sticky Mod — VIAGGIATORE (Prototipo UX 480×800)</title>
+  <style>
+    :root {
+      --bg-page: #1e1f1c;
+      --panel-bg: #292a26;
+      --panel-border: #3d3e38;
+      --panel-text: #ecebe4;
+      --panel-muted: #a6a49a;
+      --accent: #d9d6c8;
+      --danger: #d97a66;
+      --ok: #97b887;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--bg-page);
+      color: var(--panel-text);
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 16px 14px 36px;
+      gap: 16px;
+    }
+
+    .app-header {
+      width: 100%;
+      max-width: 1060px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 6px 18px;
+      border-bottom: 1px solid var(--panel-border);
+      padding-bottom: 10px;
+    }
+    .app-header h1 {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+    }
+    .app-header p {
+      margin: 0;
+      font-size: 12.5px;
+      color: var(--panel-muted);
+    }
+
+    .stage {
+      width: 100%;
+      max-width: 1060px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      align-items: flex-start;
+      gap: 24px;
+    }
+
+    /* Cornice hardware reTerminal Sticky (480x800 logici esatti) */
+    .device-column {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .device-shell {
+      background: #121210;
+      border: 2px solid #3c3d37;
+      border-radius: 22px;
+      padding: 16px 14px 20px;
+      box-shadow: 0 18px 42px rgba(0, 0, 0, 0.55);
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .device-bezel-label {
+      width: 100%;
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 9.5px;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: #6b6b63;
+      padding: 0 4px;
+      white-space: nowrap;
+      overflow: hidden;
+    }
+    .device-shell.real-scale .device-bezel-label span:last-child {
+      display: none;
+    }
+
+    .viewport-scaler {
+      position: relative;
+      overflow: hidden;
+      border: 2px solid #090908;
+      border-radius: 4px;
+      background: #f2f1eb;
+    }
+
+    /* Schermo e-ink logico 480x800 */
+    .eink {
+      --white: #f2f1eb;
+      --black: #141412;
+      --gray-bg: #e4e2d8;
+      --muted: #52514b;
+      width: 480px;
+      height: 800px;
+      transform-origin: top left;
+      background: var(--white);
+      color: var(--black);
+      position: relative;
+      overflow: hidden;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
+    .eink.night {
+      --white: #141412;
+      --black: #f2f1eb;
+      --gray-bg: #262622;
+      --muted: #b5b3a8;
+    }
+
+    /* Animazioni refresh SSD2677 */
+    @keyframes fullFlash {
+      0%   { opacity: 0; background: #141412; }
+      22%  { opacity: 0.92; background: #141412; }
+      54%  { opacity: 0.84; background: #f2f1eb; }
+      100% { opacity: 0; background: transparent; }
+    }
+    .flash-full {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 95;
+      animation: fullFlash 0.52s ease-in-out forwards;
+    }
+    @keyframes partFlash {
+      0%   { filter: invert(0.32); }
+      50%  { filter: invert(0.12); }
+      100% { filter: invert(0); }
+    }
+    .flash-partial {
+      animation: partFlash 0.14s steps(2, end);
+    }
+
+    /* Zone gesture globali (visibili solo col toggle didattico) */
+    .gesture-guides {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 70;
+      display: none;
+    }
+    .gesture-guides.on { display: block; }
+    .guide-back {
+      position: absolute;
+      left: 0; top: 0; bottom: 60px; width: 120px;
+      border-right: 2px dashed rgba(20, 20, 18, 0.45);
+      background: repeating-linear-gradient(45deg, transparent, transparent 10px, rgba(20, 20, 18, 0.06) 10px, rgba(20, 20, 18, 0.06) 14px);
+    }
+    .guide-top {
+      position: absolute;
+      left: 0; right: 0; top: 0; height: 28px;
+      border-bottom: 2px dashed rgba(20, 20, 18, 0.45);
+      background: rgba(20, 20, 18, 0.08);
+    }
+    .guide-home {
+      position: absolute;
+      left: 0; right: 0; bottom: 0; height: 60px;
+      border-top: 2px dashed rgba(20, 20, 18, 0.55);
+      background: repeating-linear-gradient(-45deg, transparent, transparent 8px, rgba(20, 20, 18, 0.08) 8px, rgba(20, 20, 18, 0.08) 12px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      color: var(--black);
+    }
+    .eink.night .guide-back { border-right-color: rgba(242,241,235,0.45); }
+    .eink.night .guide-top { border-bottom-color: rgba(242,241,235,0.45); }
+    .eink.night .guide-home { border-top-color: rgba(242,241,235,0.55); }
+
+    /* Layout base delle schermate */
+    .screen {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      background: var(--white);
+      color: var(--black);
+    }
+
+    /* ---------- SCHERMATA 1: VARIABILI (PAGINA UNICA) ---------- */
+    .s1-header {
+      height: 58px;
+      background: var(--black);
+      color: var(--white);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 16px;
+      flex-shrink: 0;
+    }
+    .s1-title {
+      font-size: 24px;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+    }
+    .s1-meta {
+      text-align: right;
+      font-size: 11px;
+      font-weight: 700;
+      line-height: 1.25;
+      letter-spacing: 0.04em;
+      opacity: 0.9;
+    }
+
+    .s1-body {
+      flex: 1;
+      padding: 10px 12px 6px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 7px;
+      overflow: hidden;
+    }
+
+    .grp {
+      border: 2px solid var(--black);
+      border-radius: 6px;
+      padding: 6px 9px 7px;
+      background: var(--white);
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .grp-label {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--black);
+      line-height: 1;
+    }
+    .grp-sub {
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: none;
+      letter-spacing: 0;
+      color: var(--muted);
+    }
+
+    /* Blocco numerico Giorni + T min / T max */
+    .num-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      height: 44px;
+    }
+    .num-row + .num-row {
+      border-top: 1px dotted var(--black);
+      padding-top: 6px;
+      height: 50px;
+    }
+    .stepper {
+      display: inline-flex;
+      align-items: center;
+      border: 2px solid var(--black);
+      border-radius: 5px;
+      overflow: hidden;
+      height: 40px;
+      flex-shrink: 0;
+    }
+    .stepper button {
+      width: 44px;
+      height: 100%;
+      border: none;
+      background: var(--white);
+      color: var(--black);
+      font-size: 22px;
+      font-weight: 800;
+      line-height: 1;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: inherit;
+    }
+    .stepper button:active {
+      background: var(--black);
+      color: var(--white);
+    }
+    .stepper .val {
+      min-width: 56px;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 20px;
+      font-weight: 800;
+      border-left: 1.5px solid var(--black);
+      border-right: 1.5px solid var(--black);
+      background: var(--gray-bg);
+      padding: 0 4px;
+    }
+    .stepper.compact button { width: 38px; font-size: 20px; }
+    .stepper.compact .val { min-width: 48px; font-size: 17px; }
+
+    .days-badge {
+      font-size: 13px;
+      font-weight: 700;
+      text-align: right;
+      line-height: 1.25;
+      color: var(--black);
+    }
+    .days-badge small {
+      display: block;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--muted);
+    }
+    .temp-pair {
+      width: 100%;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .temp-col {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .temp-tag {
+      font-size: 12px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      min-width: 38px;
+    }
+
+    /* Pill / Toggle 1-bit */
+    .pill-row {
+      display: grid;
+      gap: 6px;
+    }
+    .pill-row.cols-3 { grid-template-columns: repeat(3, 1fr); }
+    .pill-row.cols-4 { grid-template-columns: repeat(4, 1fr); }
+    .pill-row.cols-2 { grid-template-columns: repeat(2, 1fr); }
+
+    .pill {
+      height: 42px;
+      border: 2px solid var(--black);
+      border-radius: 5px;
+      background: var(--white);
+      color: var(--black);
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      padding: 0 6px;
+      text-align: center;
+      line-height: 1.08;
+    }
+    .pill.sm {
+      font-size: 12.5px;
+      height: 40px;
+      padding: 0 4px;
+    }
+    .pill.active {
+      background: var(--black);
+      color: var(--white);
+    }
+    .pill:active {
+      opacity: 0.85;
+    }
+    .pill .mini-tag {
+      font-size: 10px;
+      font-weight: 800;
+      text-transform: uppercase;
+      border: 1px solid currentColor;
+      border-radius: 3px;
+      padding: 1px 4px;
+      line-height: 1.1;
+    }
+
+    .place-note {
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--muted);
+      line-height: 1.25;
+      min-height: 15px;
+    }
+
+    .info-chip {
+      height: 42px;
+      border: 1.5px dashed var(--black);
+      border-radius: 5px;
+      padding: 0 8px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      font-size: 11px;
+      font-weight: 700;
+      line-height: 1.18;
+      background: var(--gray-bg);
+    }
+    .info-chip span {
+      font-weight: 600;
+      color: var(--muted);
+      font-size: 10.5px;
+    }
+
+    /* Pulsante porta primario */
+    .door-btn {
+      width: 100%;
+      height: 60px;
+      border: 3px solid var(--black);
+      border-radius: 7px;
+      background: var(--black);
+      color: var(--white);
+      font-family: inherit;
+      font-size: 19px;
+      font-weight: 800;
+      letter-spacing: 0.02em;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+    .door-btn:active {
+      background: var(--white);
+      color: var(--black);
+    }
+    .door-btn small {
+      font-size: 13px;
+      font-weight: 600;
+      opacity: 0.9;
+    }
+
+    /* Zona sicura Home 60 px */
+    .home-safe {
+      height: 60px;
+      flex-shrink: 0;
+      border-top: 1px dotted rgba(20, 20, 18, 0.25);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      color: var(--muted);
+      font-size: 10.5px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+    .eink.night .home-safe { border-top-color: rgba(242,241,235,0.25); }
+    .home-bar {
+      width: 96px;
+      height: 4px;
+      border-radius: 99px;
+      background: var(--black);
+      opacity: 0.35;
+    }
+
+    /* ---------- SCHERMATA 2: CHECKLIST PAGINATA ---------- */
+    .s2-header {
+      height: 60px;
+      background: var(--black);
+      color: var(--white);
+      padding: 0 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+    .back-chip {
+      height: 36px;
+      padding: 0 10px;
+      border: 1.5px solid var(--white);
+      border-radius: 5px;
+      background: transparent;
+      color: var(--white);
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      flex-shrink: 0;
+    }
+    .back-chip:active {
+      background: var(--white);
+      color: var(--black);
+    }
+    .s2-progress-wrap {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 0;
+    }
+    .s2-progress-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      font-size: 14px;
+      font-weight: 800;
+      letter-spacing: 0.02em;
+    }
+    .s2-progress-top small {
+      font-size: 11px;
+      font-weight: 600;
+      opacity: 0.85;
+    }
+    .s2-pbar {
+      height: 7px;
+      border: 1.5px solid var(--white);
+      border-radius: 2px;
+      overflow: hidden;
+    }
+    .s2-pbar > div {
+      height: 100%;
+      background: var(--white);
+      transition: width 0.12s linear;
+    }
+
+    .s2-toolbar {
+      height: 48px;
+      padding: 6px 12px;
+      border-bottom: 2px solid var(--black);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-shrink: 0;
+      background: var(--gray-bg);
+    }
+    .tb-btn {
+      height: 34px;
+      padding: 0 12px;
+      border: 2px solid var(--black);
+      border-radius: 5px;
+      background: var(--white);
+      color: var(--black);
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 800;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .tb-btn.active {
+      background: var(--black);
+      color: var(--white);
+    }
+
+    .s2-alert {
+      height: 28px;
+      padding: 0 12px;
+      background: var(--white);
+      border-bottom: 2px solid var(--black);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11.5px;
+      font-weight: 800;
+      letter-spacing: 0.02em;
+      flex-shrink: 0;
+    }
+
+    .s2-list {
+      flex: 1;
+      padding: 4px 12px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .list-cat {
+      height: 26px;
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      border-bottom: 2px solid var(--black);
+      padding-bottom: 3px;
+      margin-top: 2px;
+      flex-shrink: 0;
+    }
+    .list-cat.exit {
+      background: var(--gray-bg);
+      padding: 4px 6px 3px;
+      margin-top: 4px;
+      border-top: 1.5px solid var(--black);
+    }
+    .list-cat.excluded {
+      border-bottom-style: dashed;
+      color: var(--muted);
+      border-color: var(--muted);
+      margin-top: 4px;
+    }
+
+    .item-row {
+      height: 44px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 0 6px;
+      border-bottom: 1px dotted rgba(20, 20, 18, 0.38);
+      cursor: pointer;
+      position: relative;
+      overflow: hidden;
+      flex-shrink: 0;
+      background: var(--white);
+    }
+    .eink.night .item-row { border-bottom-color: rgba(242, 241, 235, 0.35); }
+    .item-row.checked .item-name {
+      text-decoration: line-through;
+      opacity: 0.55;
+    }
+    .item-row.beauty-toggle {
+      height: 46px;
+      border: 2px solid var(--black);
+      border-radius: 5px;
+      margin: 4px 0 2px;
+      padding: 0 10px;
+      background: var(--gray-bg);
+      font-weight: 800;
+      justify-content: space-between;
+    }
+    .item-row.beauty-sub {
+      padding-left: 20px;
+      background: var(--white);
+    }
+    .item-row.excluded-row {
+      height: 42px;
+      color: var(--muted);
+      padding: 0 6px;
+    }
+    .hold-fill {
+      position: absolute;
+      left: 0; top: 0; bottom: 0;
+      width: 0%;
+      background: var(--black);
+      opacity: 0.14;
+      pointer-events: none;
+    }
+
+    .chk {
+      width: 24px;
+      height: 24px;
+      border: 2.5px solid var(--black);
+      border-radius: 4px;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 16px;
+      font-weight: 900;
+      line-height: 1;
+      background: var(--white);
+      color: var(--black);
+    }
+    .chk.on {
+      background: var(--black);
+      color: var(--white);
+    }
+    .chk.plus {
+      border-style: dashed;
+      border-color: var(--black);
+      font-size: 17px;
+      background: var(--gray-bg);
+    }
+
+    .item-main {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+    }
+    .item-name-line {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+    }
+    .item-name {
+      font-size: 15.5px;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .item-reason {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .badge {
+      font-size: 9.5px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      padding: 1px 5px;
+      border: 1.5px solid var(--black);
+      border-radius: 3px;
+      flex-shrink: 0;
+      line-height: 1.2;
+    }
+    .badge.bulky {
+      background: var(--black);
+      color: var(--white);
+    }
+    .qty {
+      font-size: 16px;
+      font-weight: 900;
+      min-width: 34px;
+      text-align: right;
+      flex-shrink: 0;
+    }
+    .qty.manual {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--muted);
+      text-transform: uppercase;
+    }
+
+    .empty-state {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      text-align: center;
+      padding: 20px;
+    }
+    .empty-state strong { font-size: 20px; }
+    .empty-state span { font-size: 13.5px; color: var(--muted); }
+
+    /* Paginazione */
+    .s2-pager {
+      height: 46px;
+      padding: 0 12px;
+      border-top: 2px solid var(--black);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-shrink: 0;
+      background: var(--white);
+    }
+    .pg-btn {
+      width: 112px;
+      height: 34px;
+      border: 2px solid var(--black);
+      border-radius: 5px;
+      background: var(--white);
+      color: var(--black);
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .pg-btn:disabled {
+      opacity: 0.28;
+      cursor: default;
+    }
+    .pg-btn:not(:disabled):active {
+      background: var(--black);
+      color: var(--white);
+    }
+    .pg-info {
+      font-size: 14px;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+    }
+
+    /* Overlay Dialog / Standby / Sleep / Control Center */
+    .overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(242, 241, 235, 0.94);
+      z-index: 60;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+    .eink.night .overlay { background: rgba(20, 20, 18, 0.94); }
+
+    .dialog {
+      width: 100%;
+      border: 3px solid var(--black);
+      border-radius: 8px;
+      background: var(--white);
+      color: var(--black);
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      text-align: center;
+    }
+    .dialog h2 {
+      margin: 0;
+      font-size: 20px;
+      font-weight: 900;
+      letter-spacing: 0.03em;
+    }
+    .dialog p {
+      margin: 0;
+      font-size: 14px;
+      line-height: 1.35;
+      color: var(--muted);
+    }
+    .dlg-btn {
+      height: 48px;
+      border: 2px solid var(--black);
+      border-radius: 6px;
+      background: var(--white);
+      color: var(--black);
+      font-family: inherit;
+      font-size: 15px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .dlg-btn.primary {
+      background: var(--black);
+      color: var(--white);
+    }
+    .dlg-btn:active { opacity: 0.8; }
+
+    /* Standby dedicato */
+    .standby-screen {
+      position: absolute;
+      inset: 0;
+      z-index: 75;
+      background: var(--white);
+      color: var(--black);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 36px;
+      text-align: center;
+      gap: 16px;
+    }
+    .standby-title {
+      font-size: 22px;
+      font-weight: 900;
+      letter-spacing: 0.08em;
+      white-space: nowrap;
+    }
+    .standby-line {
+      width: 140px;
+      height: 2px;
+      background: var(--black);
+    }
+    .standby-sub {
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+    }
+    .standby-hint {
+      position: absolute;
+      bottom: 42px;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted);
+      letter-spacing: 0.05em;
+    }
+
+    /* Sleep manuale (/sleep.bmp) */
+    .sleep-screen {
+      position: absolute;
+      inset: 0;
+      z-index: 80;
+      background: #141412;
+      color: #f2f1eb;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 32px;
+      text-align: center;
+      gap: 14px;
+    }
+    .sleep-frame {
+      width: 280px;
+      height: 360px;
+      border: 3px solid #f2f1eb;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      padding: 20px;
+      background-image: radial-gradient(rgba(242,241,235,0.22) 1px, transparent 1px);
+      background-size: 8px 8px;
+    }
+
+    /* Control Center */
+    .cc-sheet {
+      position: absolute;
+      inset: 0 0 auto 0;
+      z-index: 65;
+      background: var(--white);
+      color: var(--black);
+      border-bottom: 3px solid var(--black);
+      padding: 14px 16px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .cc-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 13px;
+      font-weight: 900;
+      letter-spacing: 0.08em;
+      border-bottom: 2px solid var(--black);
+      padding-bottom: 6px;
+    }
+    .cc-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    /* Toast micro-feedback dentro schermo */
+    .toast {
+      position: absolute;
+      left: 16px;
+      right: 16px;
+      bottom: 68px;
+      z-index: 88;
+      background: var(--black);
+      color: var(--white);
+      border: 2px solid var(--black);
+      border-radius: 6px;
+      padding: 8px 12px;
+      font-size: 13px;
+      font-weight: 700;
+      text-align: center;
+      pointer-events: none;
+    }
+
+    /* ---------- PANNELLO ESTERNO SIMULATORE & ISPETTORE ---------- */
+    .controls-panel {
+      width: 100%;
+      max-width: 440px;
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      border-radius: 14px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .panel-section {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      border-top: 1px solid var(--panel-border);
+      padding-top: 12px;
+    }
+    .panel-section:first-child {
+      border-top: none;
+      padding-top: 0;
+    }
+    .panel-title {
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--panel-muted);
+    }
+    .btn-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .btn-grid.cols-3 { grid-template-columns: 1fr 1fr 1fr; }
+    .hw-btn {
+      padding: 9px 10px;
+      border: 1px solid #52534b;
+      border-radius: 8px;
+      background: #1e1f1c;
+      color: var(--panel-text);
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      text-align: center;
+      transition: background 0.1s;
+    }
+    .hw-btn:hover { background: #34352f; }
+    .hw-btn:active { background: #4a4b43; }
+    .hw-btn.active {
+      background: var(--accent);
+      color: #141412;
+      border-color: var(--accent);
+    }
+    .hw-btn.warn {
+      border-color: #8f4f42;
+      color: #f3b5a7;
+    }
+    .hw-btn.wake-hold {
+      position: relative;
+      overflow: hidden;
+      border-color: #6b8861;
+      color: #cfe4c4;
+    }
+    .wake-bar {
+      position: absolute;
+      left: 0; top: 0; bottom: 0;
+      width: 0%;
+      background: rgba(151, 184, 135, 0.35);
+      pointer-events: none;
+    }
+
+    .hint-box {
+      font-size: 12px;
+      line-height: 1.45;
+      color: var(--panel-muted);
+      background: #20211d;
+      border: 1px solid var(--panel-border);
+      border-radius: 8px;
+      padding: 10px 12px;
+    }
+    .hint-box strong { color: var(--panel-text); }
+
+    .inspector {
+      max-height: 290px;
+      overflow-y: auto;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11px;
+      line-height: 1.45;
+      background: #171815;
+      border: 1px solid var(--panel-border);
+      border-radius: 8px;
+      padding: 10px;
+      white-space: pre-wrap;
+      color: #d8d6cb;
+    }
+
+    .log-box {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11px;
+      line-height: 1.35;
+      color: var(--panel-muted);
+      background: #1a1b18;
+      border: 1px solid var(--panel-border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      max-height: 92px;
+      overflow-y: auto;
+    }
+  </style>
+</head>
+<body>
+  <header class="app-header">
+    <div>
+      <h1>reTerminal Sticky Mod — <code>VIAGGIATORE</code></h1>
+      <p>Prototipo UX cliccabile <strong>480×800</strong> verticale E-Ink 1-bit (`SSD2677`, NO frontlight) · Specifica: <code>my_mod/specs/viaggio.md</code></p>
+    </div>
+    <p>Salvataggio simulato MicroSD attivo (<code>localStorage</code>)</p>
+  </header>
+
+  <main class="stage">
+    <!-- Colonna Dispositivo -->
+    <section class="device-column">
+      <div class="device-shell" id="deviceShell">
+        <div class="device-bezel-label">
+          <span>SEEED RETERMINAL STICKY · 480×800</span>
+          <span id="scaleLabel">SCALA AUTO</span>
+        </div>
+        <div class="viewport-scaler" id="scaler">
+          <div class="eink" id="eink">
+            <div id="appRoot"></div>
+            <div class="gesture-guides" id="gestureGuides">
+              <div class="guide-back"></div>
+              <div class="guide-top"></div>
+              <div class="guide-home">ZONA SICURA HOME (60 px) · SWIPE ↑</div>
+            </div>
+            <div id="flashLayer"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Colonna Controlli Hardware & Ispettore -->
+    <aside class="controls-panel">
+      <div class="panel-section">
+        <div class="panel-title">Tasti fisici reali (GPIO4 / GPIO5 / GPIO6)</div>
+        <div class="btn-grid cols-3">
+          <button class="hw-btn" onclick="pressUp()">▲ UP (GPIO5)</button>
+          <button class="hw-btn" onclick="pressDown()">▼ DOWN (GPIO6)</button>
+          <button class="hw-btn" onclick="pressPowerShort()">● POWER breve</button>
+        </div>
+        <div class="btn-grid">
+          <button class="hw-btn warn" onclick="pressPowerLong()">⏻ POWER lungo (Sleep)</button>
+          <button class="hw-btn wake-hold" id="wakeHoldBtn"
+            onpointerdown="startWakeHold(event)"
+            onpointerup="cancelWakeHold()"
+            onpointerleave="cancelWakeHold()"
+            onpointercancel="cancelWakeHold()">
+            <span class="wake-bar" id="wakeBar"></span>
+            Tieni 3s: Wake Guard
+          </button>
+        </div>
+      </div>
+
+      <div class="panel-section">
+        <div class="panel-title">Simulazione Sistema & Display</div>
+        <div class="btn-grid">
+          <button class="hw-btn" onclick="swipeBack()">‹ Swipe Indietro</button>
+          <button class="hw-btn" onclick="toggleCC()">↓ Centro Controllo</button>
+          <button class="hw-btn" onclick="triggerStandby()">☾ Standby 5 min</button>
+          <button class="hw-btn" id="nightBtn" onclick="toggleNight()">◐ Modalità Notte</button>
+          <button class="hw-btn" id="guidesBtn" onclick="toggleGuides()">⊞ Zone Swipe</button>
+          <button class="hw-btn" id="realScaleBtn" onclick="toggleRealScale()">1:1 Reale (235 PPI)</button>
+        </div>
+      </div>
+
+      <div class="panel-section">
+        <div class="panel-title">Scenari di verifica (solo nel simulatore, NON sullo Sticky)</div>
+        <div class="btn-grid">
+          <button class="hw-btn" onclick="applyScenario('verona_est')">Verona estate 3 gg</button>
+          <button class="hw-btn" onclick="applyScenario('reggio_est')">Reggio Cal. mare 7 gg</button>
+          <button class="hw-btn" onclick="applyScenario('lavoro_inv')">Trasferta lavoro 2 gg</button>
+          <button class="hw-btn" onclick="applyScenario('default')">Default pulito</button>
+        </div>
+      </div>
+
+      <div class="hint-box">
+        <strong>Come testare in Schermata 2:</strong><br/>
+        • <strong>Tap breve</strong> su una voce = spunta/despunta (*partial refresh*).<br/>
+        • <strong>Tieni premuto (~0,6s)</strong> su una voce inclusa = la sposta in <em>Esclusi dalla formula</em> come <strong>Rimosso</strong>.<br/>
+        • <strong>Tap</strong> su una voce in <em>Esclusi dalla formula</em> = la recupera subito come <strong>Extra</strong>.<br/>
+        • <strong>POWER breve</strong> in Schermata 1 = reset variabili (con conferma).
+      </div>
+
+      <div class="panel-section">
+        <div class="panel-title">Ispettore Live — Stato & Regole Calcolate</div>
+        <div class="btn-grid">
+          <button class="hw-btn active" id="tabRules" onclick="setInspectorTab('rules')">Regole / Formule</button>
+          <button class="hw-btn" id="tabJson" onclick="setInspectorTab('json')">JSON MicroSD</button>
+        </div>
+        <div class="inspector" id="inspector"></div>
+      </div>
+
+      <div class="panel-section">
+        <div class="panel-title">Log Eventi (Refresh / Salvataggi SD)</div>
+        <div class="log-box" id="logBox"></div>
+      </div>
+    </aside>
+  </main>
+
+  <script>
+    // =========================================================================
+    // 1. CATALOGO DICHIARATIVO (equivale a /viaggiatore/viaggiatore_catalog.json)
+    //    Esclusioni esplicite confermate:
+    //    NO sciarpa, NO profumo, NO burrocacao, NO crema mani, NO pellicole
+    // =========================================================================
+    const CATEGORIES = [
+      { id: 'doc', label: 'Documenti & Tasca' },
+      { id: 'abbigliamento', label: 'Abbigliamento' },
+      { id: 'elegante', label: 'Elegante / Lavoro' },
+      { id: 'beauty', label: 'Beauty & Salute', collapsible: true },
+      { id: 'comfort', label: 'Salute / Comfort' },
+      { id: 'tech', label: 'Tech & Foto/Video' }
+    ];
+
+    const CATALOG_ITEMS = [
+      // Documenti & Tasca
+      { id: 'documenti', category: 'doc', label: 'Documenti (CI, patente, TS)', qty: { type: 'fixed', value: 1 }, rule: { always: true } },
+      { id: 'passaporto', category: 'doc', label: 'Passaporto / doc. extra', qty: { type: 'fixed', value: 1 }, rule: { abroad: true } },
+      { id: 'portafoglio', category: 'doc', label: 'Portafoglio', qty: { type: 'fixed', value: 1 }, rule: { always: true } },
+      { id: 'chiavi_milano', category: 'doc', label: 'Chiavi casa Milano', qty: { type: 'fixed', value: 1 }, rule: { always: true } },
+      { id: 'chiavi_verona', category: 'doc', label: 'Chiavi casa Verona', qty: { type: 'fixed', value: 1 }, rule: { placeIn: ['verona'] } },
+      { id: 'occhiali', category: 'doc', label: 'Occhiali da vista / sole', qty: { type: 'fixed', value: 1 }, rule: { always: true } },
+      { id: 'borraccia', category: 'doc', label: 'Borraccia', qty: { type: 'fixed', value: 1 }, rule: { always: true } },
+      { id: 'tappi_mascherina', category: 'doc', label: 'Tappi orecchie / mascherina', qty: { type: 'fixed', value: 1 }, rule: { always: true } },
+
+      // Abbigliamento
+      { id: 'calze', category: 'abbigliamento', label: 'Calze', qty: { type: 'days_plus', value: 2, washerCap: 8 }, rule: { always: true } },
+      { id: 'mutande', category: 'abbigliamento', label: 'Mutande', qty: { type: 'days_plus', value: 2, washerCap: 8 }, rule: { always: true } },
+      { id: 'canottiera', category: 'abbigliamento', label: 'Canottiera', qty: { type: 'days_plus', value: 2, washerCap: 8 }, rule: { tMaxBetween: [15, 25] } },
+      { id: 'canottiera_lana', category: 'abbigliamento', label: 'Canottiera di lana', qty: { type: 'days_plus', value: 2, washerCap: 8 }, rule: { tMaxLt: 15 } },
+      { id: 'pantaloni', category: 'abbigliamento', label: 'Pantaloni / jeans', qty: { type: 'days_div', divisor: 3, max: 3 }, rule: { always: true } },
+      { id: 'maglie_tshirt', category: 'abbigliamento', label: 'Maglie / t-shirt', qty: { type: 'days_mul', factor: 1.5, washerCap: 8 }, rule: { tMaxGt: 20 } },
+      { id: 'camicie_ml', category: 'abbigliamento', label: 'Camicie manica lunga', qty: { type: 'days_mul', factor: 1.3, washerCap: 8 }, rule: { tMaxLte: 20 } },
+      { id: 'felpa', category: 'abbigliamento', label: 'Felpa / maglione', qty: { type: 'days_div', divisor: 2.5, max: 4 }, rule: { tMinLt: 20 } },
+      { id: 'piumino', category: 'abbigliamento', label: 'Piumino', qty: { type: 'fixed', value: 1 }, rule: { tMaxLt: 15 } },
+      { id: 'giacca_guscio', category: 'abbigliamento', label: 'Giacca leggera / guscio', qty: { type: 'fixed', value: 1 }, rule: { jacketRule: true } },
+      { id: 'ombrello', category: 'abbigliamento', label: 'Ombrello pieghevole', qty: { type: 'fixed', value: 1 }, rule: { rain: true } },
+      { id: 'pigiama', category: 'abbigliamento', label: 'Pigiama', qty: { type: 'fixed', value: 1 }, rule: { always: true } },
+      { id: 'cappello', category: 'abbigliamento', label: 'Cappello', qty: { type: 'fixed', value: 1 }, rule: { hatRule: true } },
+      { id: 'guanti', category: 'abbigliamento', label: 'Guanti', qty: { type: 'fixed', value: 1 }, rule: { tMinLte: 10 } },
+      { id: 'ciabatte', category: 'abbigliamento', label: 'Ciabatte casa / doccia', qty: { type: 'fixed', value: 1 }, rule: { slippersRule: true } },
+      { id: 'scarpe_normali', category: 'abbigliamento', label: 'Scarpe normali', qty: { type: 'fixed', value: 1 }, rule: { always: true } },
+      { id: 'scarpe_pioggia', category: 'abbigliamento', label: 'Scarpe pioggia', qty: { type: 'fixed', value: 1 }, rule: { rain: true } },
+      { id: 'scarpe_sportive', category: 'abbigliamento', label: 'Scarpe comode / sportive', qty: { type: 'fixed', value: 1 }, rule: { beachSport: true } },
+      { id: 'costumi', category: 'abbigliamento', label: 'Costumi', qty: { type: 'swimsuit' }, rule: { beachSport: true } },
+      { id: 'asciugamano', category: 'abbigliamento', label: 'Asciugamano / telo', qty: { type: 'fixed', value: 1 }, rule: { placeIn: ['altro'] } },
+      { id: 'sacchetto_biancheria', category: 'abbigliamento', label: 'Sacchetto biancheria sporca', qty: { type: 'fixed', value: 1 }, rule: { always: true } },
+      { id: 'sacca_scarpe', category: 'abbigliamento', label: 'Sacca scarpe', qty: { type: 'fixed', value: 1 }, rule: { always: true } },
+
+      // Elegante / Lavoro
+      { id: 'completo', category: 'elegante', label: 'Completo cene aziendali', qty: { type: 'fixed', value: 1 }, rule: { workEvent: true } },
+      { id: 'camicia_elegante', category: 'elegante', label: 'Camicia elegante', qty: { type: 'none' }, rule: { workEvent: true } },
+      { id: 'cintura_elegante', category: 'elegante', label: 'Cintura elegante', qty: { type: 'fixed', value: 1 }, rule: { workEvent: true } },
+      { id: 'calze_eleganti', category: 'elegante', label: 'Calze eleganti', qty: { type: 'fixed', value: 1 }, rule: { workEvent: true } },
+      { id: 'scarpe_eleganti', category: 'elegante', label: 'Scarpe eleganti', qty: { type: 'fixed', value: 1 }, rule: { workEvent: true } },
+      { id: 'cravatta_gruccia', category: 'elegante', label: 'Cravatta / gruccia / pochette', qty: { type: 'fixed', value: 1 }, rule: { workEvent: true } },
+      { id: 'stirella', category: 'elegante', label: 'Stirella a vapore', qty: { type: 'fixed', value: 1 }, bulkyCarryOn: true, rule: { workEvent: true } },
+
+      // Beauty & Salute (sottolista espandibile)
+      { id: 'medicine', category: 'beauty', label: 'Medicine / farmaci abituali', qty: { type: 'fixed', value: 1 }, rule: { always: true } },
+      { id: 'olio_capelli', category: 'beauty', label: 'Olio capelli', qty: { type: 'fixed', value: 1 }, rule: { always: true } },
+      { id: 'spazzolino', category: 'beauty', label: 'Spazzolino + dentifricio', qty: { type: 'fixed', value: 1 }, rule: { always: true } },
+      { id: 'deodorante', category: 'beauty', label: 'Deodorante', qty: { type: 'fixed', value: 1 }, rule: { always: true } },
+      { id: 'rasoio', category: 'beauty', label: 'Rasoio / regolabarba', qty: { type: 'fixed', value: 1 }, rule: { always: true } },
+      { id: 'tagliaunghie', category: 'beauty', label: 'Tagliaunghie', qty: { type: 'fixed', value: 1 }, rule: { always: true } },
+      { id: 'antidolorifico', category: 'beauty', label: 'Antidolorifico', qty: { type: 'fixed', value: 1 }, rule: { always: true } },
+      { id: 'cerotti', category: 'beauty', label: 'Cerotti', qty: { type: 'fixed', value: 1 }, rule: { always: true } },
+      { id: 'fazzoletti', category: 'beauty', label: 'Fazzoletti', qty: { type: 'fixed', value: 1 }, rule: { always: true } },
+      { id: 'crema_solare', category: 'beauty', label: 'Crema solare', qty: { type: 'fixed', value: 1 }, rule: { sunscreenRule: true } },
+      { id: 'sacchetto_liquidi', category: 'beauty', label: 'Sacchetto zip liquidi ≤100 ml', qty: { type: 'fixed', value: 1 }, rule: { transportIn: ['aereo_mano'] } },
+
+      // Salute / Comfort
+      { id: 'cuscino_reflusso', category: 'comfort', label: 'Cuscino per il reflusso', qty: { type: 'fixed', value: 1 }, bulkyCarryOn: true, rule: { placeIn: ['verona', 'reggio'], daysGte: 5 } },
+
+      // Tech & Foto/Video
+      { id: 'caricatore_multiplo', category: 'tech', label: 'Caricabatterie multiplo', qty: { type: 'fixed', value: 1 }, rule: { multiCharger: true } },
+      { id: 'caricatore_singolo', category: 'tech', label: 'Caricabatteria singolo', qty: { type: 'fixed', value: 1 }, rule: { singleCharger: true } },
+      { id: 'cavi_usb', category: 'tech', label: 'Cavi (USB-C, ecc.)', qty: { type: 'fixed', value: 1 }, rule: { always: true } },
+      { id: 'carica_orologio', category: 'tech', label: 'Carica orologio', qty: { type: 'fixed', value: 1 }, rule: { always: true } },
+      { id: 'powerbank', category: 'tech', label: 'Powerbank', qty: { type: 'fixed', value: 1 }, rule: { always: true } },
+      { id: 'cuffie', category: 'tech', label: 'Cuffie / auricolari', qty: { type: 'fixed', value: 1 }, rule: { always: true } },
+      { id: 'adattatore_presa', category: 'tech', label: 'Adattatore presa', qty: { type: 'fixed', value: 1 }, rule: { abroad: true } },
+      { id: 'ereader_sticky', category: 'tech', label: 'E-reader / reTerminal Sticky', qty: { type: 'fixed', value: 1 }, rule: { always: true } },
+      { id: 'dell_kit', category: 'tech', label: 'Dell + alimentatore + mouse', qty: { type: 'fixed', value: 1 }, rule: { workPc: true } },
+      { id: 'videocamera', category: 'tech', label: 'Videocamera', qty: { type: 'fixed', value: 1 }, rule: { always: true } },
+      { id: 'fotocamera_istantanea', category: 'tech', label: 'Fotocamera istantanea', qty: { type: 'fixed', value: 1 }, rule: { always: true } }
+    ];
+
+    const EXIT_ITEMS = [
+      { id: 'exit_spazzatura', label: 'Spazzatura buttata' },
+      { id: 'exit_finestre', label: 'Finestre chiuse' },
+      { id: 'exit_utenze', label: 'Gas / acqua / riscaldamento' },
+      { id: 'exit_frigo', label: 'Frigo controllato' },
+      { id: 'exit_caricatori', label: 'Caricabatterie staccati' }
+    ];
+
+    const PLACE_META = {
+      verona: { label: 'Verona', defaultWasher: true, note: 'Lav.: Sì · Chiavi Verona · No asciugamano · Ciabatte solo ≥25°' },
+      reggio: { label: 'Reggio Cal.', defaultWasher: true, note: 'Lav.: Sì · No asciugamano · Ciabatte solo ≥25°' },
+      altro:  { label: 'Altro', defaultWasher: false, note: 'Lav.: No · Asciugamano e ciabatte sempre inclusi' }
+    };
+
+    const TRANSPORT_LABELS = {
+      auto: 'Auto',
+      treno: 'Treno',
+      aereo_mano: 'Aereo mano',
+      aereo_stiva: 'Aereo stiva'
+    };
+
+    const STORAGE_KEY = 'sticky_viaggiatore_state_v1';
+
+    function defaultVars() {
+      return {
+        days: 3,
+        tMin: 10,
+        tMax: 20,
+        place: 'altro',
+        transport: 'treno',
+        washer: false,
+        washerOverride: false,
+        workEvent: false,
+        workPc: false,
+        beachSport: false,
+        weather: { sun: true, rain: false, windCold: false },
+        abroad: false
+      };
+    }
+
+    function defaultState() {
+      return {
+        version: 1,
+        screen: 1,
+        page: 0,
+        vars: defaultVars(),
+        beautyExpanded: false,
+        onlyMissing: false,
+        checkedIds: [],
+        exitCheckedIds: [],
+        forceIncludeIds: [],
+        forceExcludeIds: []
+      };
+    }
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return defaultState();
+        const parsed = JSON.parse(raw);
+        return {
+          ...defaultState(),
+          ...parsed,
+          vars: {
+            ...defaultVars(),
+            ...(parsed.vars || {}),
+            weather: {
+              ...defaultVars().weather,
+              ...((parsed.vars && parsed.vars.weather) || {})
+            }
+          }
+        };
+      } catch {
+        return defaultState();
+      }
+    }
+
+    let state = loadState();
+    let overlay = null; // null | 'confirm_reset_vars' | 'confirm_reset_s2' | 'cc'
+    let mode = 'active'; // 'active' | 'standby' | 'sleep'
+    let nightMode = false;
+    let showGuides = false;
+    let realScale = false;
+    let inspectorTab = 'rules';
+    let partialCount = 0;
+    let toastTimer = null;
+    let toastMsg = '';
+    let logs = [];
+    let wakeHoldTimer = null;
+    let wakeStart = 0;
+    let wakeAnim = null;
+
+    // Gestione long-press (600 ms) per rimozione manuale voce in Schermata 2
+    let holdTimer = null;
+    let holdAnim = null;
+    let holdFired = false;
+    let holdStart = 0;
+    let holdItemId = null;
+
+    function addLog(msg) {
+      const ts = new Date().toLocaleTimeString('it-IT', { hour12: false });
+      logs.unshift(`[${ts}] ${msg}`);
+      if (logs.length > 24) logs.pop();
+      const box = document.getElementById('logBox');
+      if (box) box.textContent = logs.join('\n');
+    }
+
+    function saveState(reason) {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch {}
+      if (reason) addLog(`SD save: ${reason}`);
+    }
+
+    function triggerFlash(kind) {
+      const layer = document.getElementById('flashLayer');
+      if (kind === 'full') {
+        partialCount = 0;
+        const el = document.createElement('div');
+        el.className = 'flash-full';
+        layer.appendChild(el);
+        setTimeout(() => el.remove(), 550);
+        addLog('SSD2677: FULL_REFRESH');
+      } else {
+        partialCount += 1;
+        const eink = document.getElementById('eink');
+        eink.classList.remove('flash-partial');
+        void eink.offsetWidth;
+        eink.classList.add('flash-partial');
+        if (partialCount >= 12) {
+          setTimeout(() => triggerFlash('full'), 120);
+        }
+      }
+    }
+
+    function showToast(msg) {
+      toastMsg = msg;
+      clearTimeout(toastTimer);
+      render();
+      toastTimer = setTimeout(() => {
+        toastMsg = '';
+        render();
+      }, 1700);
+    }
+
+    // =========================================================================
+    // 2. MOTORE DI REGOLE PURO (spec: my_mod/specs/viaggio.md)
+    // =========================================================================
+    function computeQty(item, v) {
+      const q = item.qty;
+      if (!q || q.type === 'none') return { qty: null, note: 'manuale', formula: 'scelta manuale' };
+      if (q.type === 'fixed') return { qty: q.value, note: '', formula: `fissa (${q.value})` };
+      if (q.type === 'swimsuit') {
+        const val = v.days >= 3 ? 2 : 1;
+        return { qty: val, note: '', formula: v.days >= 3 ? '≥3 gg → ×2' : '<3 gg → ×1' };
+      }
+      if (q.type === 'days_plus') {
+        const raw = v.days + q.value;
+        const capped = v.washer && q.washerCap ? Math.min(raw, q.washerCap) : raw;
+        const f = v.washer && raw > capped
+          ? `${v.days}+${q.value}=${raw} → cap ${q.washerCap}`
+          : `${v.days}+${q.value}=${capped}`;
+        return { qty: capped, note: v.washer && raw > capped ? `cap ${q.washerCap}` : '', formula: f };
+      }
+      if (q.type === 'days_mul') {
+        const raw = Math.ceil(v.days * q.factor);
+        const capped = v.washer && q.washerCap ? Math.min(raw, q.washerCap) : raw;
+        const f = v.washer && raw > capped
+          ? `ceil(${v.days}×${q.factor})=${raw} → cap ${q.washerCap}`
+          : `ceil(${v.days}×${q.factor})=${capped}`;
+        return { qty: capped, note: v.washer && raw > capped ? `cap ${q.washerCap}` : '', formula: f };
+      }
+      if (q.type === 'days_div') {
+        const raw = Math.ceil(v.days / q.divisor);
+        const capped = q.max ? Math.min(raw, q.max) : raw;
+        const f = raw > capped
+          ? `ceil(${v.days}÷${q.divisor})=${raw} → max ${q.max}`
+          : `ceil(${v.days}÷${q.divisor})=${capped}`;
+        return { qty: capped, note: raw > capped ? `max ${q.max}` : '', formula: f };
+      }
+      return { qty: 1, note: '', formula: 'default' };
+    }
+
+    function evalRule(item, v) {
+      const r = item.rule;
+      if (r.always) return { ok: true, reason: 'Sempre inclusa' };
+      if (r.abroad) return v.abroad ? { ok: true, reason: 'Estero = Sì' } : { ok: false, reason: 'Solo estero' };
+      if (r.workEvent) return v.workEvent ? { ok: true, reason: 'Evento lavoro = Sì' } : { ok: false, reason: 'No evento lavoro' };
+      if (r.workPc) return v.workPc ? { ok: true, reason: 'Lavoro PC = Sì' } : { ok: false, reason: 'No lavoro PC' };
+      if (r.beachSport) return v.beachSport ? { ok: true, reason: 'Mare/Sport = Sì' } : { ok: false, reason: 'No mare/sport' };
+      if (r.rain) return v.weather.rain ? { ok: true, reason: 'Meteo: Pioggia' } : { ok: false, reason: 'No pioggia' };
+      if (r.tMaxGt !== undefined) return v.tMax > r.tMaxGt ? { ok: true, reason: `T max > ${r.tMaxGt}°` } : { ok: false, reason: `T max ≤ ${r.tMaxGt}°` };
+      if (r.tMaxLte !== undefined) return v.tMax <= r.tMaxLte ? { ok: true, reason: `T max ≤ ${r.tMaxLte}°` } : { ok: false, reason: `T max > ${r.tMaxLte}°` };
+      if (r.tMaxLt !== undefined) return v.tMax < r.tMaxLt ? { ok: true, reason: `T max < ${r.tMaxLt}°` } : { ok: false, reason: `T max ≥ ${r.tMaxLt}°` };
+      if (r.tMinLt !== undefined) return v.tMin < r.tMinLt ? { ok: true, reason: `T min < ${r.tMinLt}°` } : { ok: false, reason: `T min ≥ ${r.tMinLt}°` };
+      if (r.tMinLte !== undefined) return v.tMin <= r.tMinLte ? { ok: true, reason: `T min ≤ ${r.tMinLte}°` } : { ok: false, reason: `T min > ${r.tMinLte}°` };
+      if (r.tMaxBetween) {
+        const [a, b] = r.tMaxBetween;
+        return (v.tMax >= a && v.tMax <= b)
+          ? { ok: true, reason: `T max ${a}–${b}°` }
+          : { ok: false, reason: v.tMax < a ? `T max < ${a}° (lana)` : `T max > ${b}° (caldo)` };
+      }
+      if (r.placeIn && r.daysGte !== undefined) {
+        const pOk = r.placeIn.includes(v.place);
+        const dOk = v.days >= r.daysGte;
+        if (pOk && dOk) return { ok: true, reason: `${PLACE_META[v.place].label} & ≥${r.daysGte} gg` };
+        if (!pOk) return { ok: false, reason: 'Solo Verona/Reggio Cal.' };
+        return { ok: false, reason: `Sotto ${r.daysGte} gg` };
+      }
+      if (r.placeIn) {
+        return r.placeIn.includes(v.place)
+          ? { ok: true, reason: `Luogo: ${PLACE_META[v.place].label}` }
+          : { ok: false, reason: `Già a ${PLACE_META[v.place].label}` };
+      }
+      if (r.transportIn) {
+        return r.transportIn.includes(v.transport)
+          ? { ok: true, reason: `Mezzo: ${TRANSPORT_LABELS[v.transport]}` }
+          : { ok: false, reason: 'Solo Aereo mano' };
+      }
+      if (r.jacketRule) {
+        if (v.weather.rain) return { ok: true, reason: 'Meteo: Pioggia' };
+        if (v.weather.windCold) return { ok: true, reason: 'Meteo: Vento/Freddo' };
+        if (v.tMax >= 15 && v.tMax < 25) return { ok: true, reason: 'T max 15–24°' };
+        return { ok: false, reason: v.tMax < 15 ? 'Copre il piumino' : 'Caldo senza pioggia' };
+      }
+      if (r.hatRule) {
+        const winter = v.tMin <= 10;
+        const summer = v.weather.sun && v.tMax >= 25;
+        if (winter) return { ok: true, reason: 'T min ≤ 10°', dynamicLabel: 'Cappello (invernale)' };
+        if (summer) return { ok: true, reason: 'Sole + T max ≥ 25°', dynamicLabel: 'Cappello (estivo)' };
+        return { ok: false, reason: 'Né ≤10° né sole ≥25°' };
+      }
+      if (r.slippersRule) {
+        if (v.place === 'altro') return { ok: true, reason: 'Luogo: Altro' };
+        if (v.tMax >= 25) return { ok: true, reason: 'Estate (T max ≥ 25°)' };
+        return { ok: false, reason: `${PLACE_META[v.place].label} inverno` };
+      }
+      if (r.sunscreenRule) {
+        if (v.beachSport) return { ok: true, reason: 'Mare/Sport = Sì' };
+        if (v.weather.sun && v.tMax >= 25) return { ok: true, reason: 'Sole + T max ≥ 25°' };
+        if (v.place === 'reggio' && v.tMax >= 25) return { ok: true, reason: 'Reggio Cal. estate' };
+        return { ok: false, reason: 'No mare né caldo sole' };
+      }
+      if (r.multiCharger) {
+        if (v.workPc) return { ok: true, reason: 'Lavoro al PC = Sì' };
+        if (v.days >= 3) return { ok: true, reason: 'Giorni ≥ 3' };
+        return { ok: false, reason: '<3 gg senza PC' };
+      }
+      if (r.singleCharger) {
+        if (!v.workPc && v.days < 3) return { ok: true, reason: '<3 gg senza PC' };
+        return { ok: false, reason: 'Coperto dal multiplo' };
+      }
+      return { ok: true, reason: '' };
+    }
+
+    function computeChecklist() {
+      const v = state.vars;
+      const forceIn = new Set(state.forceIncludeIds);
+      const forceOut = new Set(state.forceExcludeIds);
+      const included = [];
+      const excluded = [];
+
+      for (const item of CATALOG_ITEMS) {
+        const res = evalRule(item, v);
+        const q = computeQty(item, v);
+        const displayLabel = res.dynamicLabel || item.label;
+        const bulky = Boolean(item.bulkyCarryOn && v.transport === 'aereo_mano');
+
+        const isForcedIn = forceIn.has(item.id);
+        const isForcedOut = forceOut.has(item.id);
+
+        if (isForcedOut) {
+          excluded.push({ ...item, label: displayLabel, qtyInfo: q, reason: 'Rimosso a mano', manualRemoved: true });
+        } else if (res.ok || isForcedIn) {
+          included.push({
+            ...item,
+            label: displayLabel,
+            qtyInfo: q,
+            reason: isForcedIn && !res.ok ? 'Aggiunto a mano' : res.reason,
+            extra: isForcedIn && !res.ok,
+            bulky
+          });
+        } else {
+          excluded.push({ ...item, label: displayLabel, qtyInfo: q, reason: res.reason, manualRemoved: false });
+        }
+      }
+      return { included, excluded };
+    }
+
+    function getCounts(included) {
+      const chk = new Set(state.checkedIds);
+      const total = included.length;
+      const done = included.filter(i => chk.has(i.id)).length;
+      return { total, done, missing: total - done };
+    }
+
+    // =========================================================================
+    // 3. AZIONI INTERATTIVE
+    // =========================================================================
+    function stepDays(delta) {
+      state.vars.days = Math.max(1, Math.min(30, state.vars.days + delta));
+      saveState(`days=${state.vars.days}`);
+      triggerFlash('partial');
+      render();
+    }
+    function stepTemp(which, delta) {
+      if (which === 'tMin') {
+        const next = Math.max(-10, Math.min(35, state.vars.tMin + delta));
+        state.vars.tMin = next;
+        if (state.vars.tMax < next) state.vars.tMax = next;
+      } else {
+        const next = Math.max(-5, Math.min(45, state.vars.tMax + delta));
+        state.vars.tMax = next;
+        if (state.vars.tMin > next) state.vars.tMin = next;
+      }
+      saveState(`temp=${state.vars.tMin}/${state.vars.tMax}`);
+      triggerFlash('partial');
+      render();
+    }
+    function setPlace(place) {
+      state.vars.place = place;
+      state.vars.washer = PLACE_META[place].defaultWasher;
+      state.vars.washerOverride = false;
+      saveState(`place=${place}`);
+      triggerFlash('partial');
+      render();
+    }
+    function setTransport(t) {
+      state.vars.transport = t;
+      saveState(`transport=${t}`);
+      triggerFlash('partial');
+      render();
+    }
+    function toggleWasher() {
+      state.vars.washer = !state.vars.washer;
+      state.vars.washerOverride = (state.vars.washer !== PLACE_META[state.vars.place].defaultWasher);
+      saveState(`washer=${state.vars.washer}`);
+      triggerFlash('partial');
+      render();
+    }
+    function toggleFlag(key) {
+      state.vars[key] = !state.vars[key];
+      saveState(`${key}=${state.vars[key]}`);
+      triggerFlash('partial');
+      render();
+    }
+    function toggleWeather(key) {
+      state.vars.weather[key] = !state.vars.weather[key];
+      saveState(`weather.${key}=${state.vars.weather[key]}`);
+      triggerFlash('partial');
+      render();
+    }
+
+    function openChecklist() {
+      state.screen = 2;
+      state.page = 0;
+      overlay = null;
+      saveState('open screen 2');
+      triggerFlash('full');
+      render();
+    }
+    function backToVars() {
+      state.screen = 1;
+      overlay = null;
+      saveState('back screen 1');
+      triggerFlash('full');
+      render();
+    }
+    function toggleOnlyMissing() {
+      state.onlyMissing = !state.onlyMissing;
+      state.page = 0;
+      saveState(`onlyMissing=${state.onlyMissing}`);
+      triggerFlash('full');
+      render();
+    }
+    function toggleBeauty() {
+      state.beautyExpanded = !state.beautyExpanded;
+      saveState(`beautyExpanded=${state.beautyExpanded}`);
+      triggerFlash('full');
+      render();
+    }
+
+    function toggleCheck(id) {
+      const idx = state.checkedIds.indexOf(id);
+      if (idx >= 0) state.checkedIds.splice(idx, 1);
+      else state.checkedIds.push(id);
+      saveState(`toggle ${id}`);
+      triggerFlash('partial');
+      render();
+    }
+    function toggleExitCheck(id) {
+      const idx = state.exitCheckedIds.indexOf(id);
+      if (idx >= 0) state.exitCheckedIds.splice(idx, 1);
+      else state.exitCheckedIds.push(id);
+      saveState(`exit ${id}`);
+      triggerFlash('partial');
+      render();
+    }
+
+    // Override bidirezionale: rimozione a pressione lunga -> Esclusi ("Rimosso a mano")
+    function manualRemoveItem(id) {
+      const item = CATALOG_ITEMS.find(x => x.id === id);
+      if (!item) return;
+      state.forceIncludeIds = state.forceIncludeIds.filter(x => x !== id);
+      if (!state.forceExcludeIds.includes(id)) state.forceExcludeIds.push(id);
+      state.checkedIds = state.checkedIds.filter(x => x !== id);
+      saveState(`manualRemove ${id}`);
+      triggerFlash('partial');
+      showToast(`Spostata in Esclusi: ${item.label}`);
+    }
+
+    // Override bidirezionale: 1 tap su Esclusi -> riporta in Checklist ("Extra")
+    function manualRestoreItem(id) {
+      const item = CATALOG_ITEMS.find(x => x.id === id);
+      if (!item) return;
+      state.forceExcludeIds = state.forceExcludeIds.filter(x => x !== id);
+      const res = evalRule(item, state.vars);
+      if (!res.ok && !state.forceIncludeIds.includes(id)) {
+        state.forceIncludeIds.push(id);
+      }
+      saveState(`manualRestore ${id}`);
+      triggerFlash('partial');
+      showToast(`Recuperata: ${item.label}`);
+    }
+
+    function changePage(delta, maxPages) {
+      const next = Math.max(0, Math.min(maxPages - 1, state.page + delta));
+      if (next === state.page) return;
+      state.page = next;
+      saveState(`page=${state.page + 1}/${maxPages}`);
+      triggerFlash('full');
+      render();
+    }
+
+    // Reset dialogs
+    function openResetS2() {
+      overlay = 'confirm_reset_s2';
+      render();
+    }
+    function closeOverlay() {
+      overlay = null;
+      render();
+    }
+    function confirmResetVars() {
+      state.vars = defaultVars();
+      state.forceIncludeIds = [];
+      state.forceExcludeIds = [];
+      state.page = 0;
+      overlay = null;
+      saveState('reset variabili');
+      triggerFlash('full');
+      showToast('Variabili ripristinate');
+    }
+    function confirmResetSpunte() {
+      state.checkedIds = [];
+      state.exitCheckedIds = [];
+      overlay = null;
+      saveState('reset solo spunte');
+      triggerFlash('full');
+      showToast('Spunte azzerate');
+    }
+    function confirmResetAll() {
+      state = defaultState();
+      overlay = null;
+      saveState('nuovo viaggio (reset completo)');
+      triggerFlash('full');
+      showToast('Nuovo viaggio pronto');
+    }
+
+    // Hardware buttons
+    function pressUp() {
+      if (mode !== 'active') return;
+      if (overlay) return;
+      if (state.screen === 1) {
+        addLog('GPIO5 UP: nessuna funzione in Schermata 1');
+        return;
+      }
+      const pages = buildPages(computeChecklist());
+      changePage(-1, pages.length);
+    }
+    function pressDown() {
+      if (mode !== 'active') return;
+      if (overlay) return;
+      if (state.screen === 1) {
+        addLog('GPIO6 DOWN: nessuna funzione in Schermata 1');
+        return;
+      }
+      const pages = buildPages(computeChecklist());
+      changePage(1, pages.length);
+    }
+    function pressPowerShort() {
+      if (mode !== 'active') {
+        addLog('Wake Guard: serve pressione continua 3s silenziosa!');
+        return;
+      }
+      if (overlay === 'cc') {
+        overlay = null;
+        render();
+        return;
+      }
+      if (state.screen === 1) {
+        overlay = 'confirm_reset_vars';
+        addLog('GPIO4 breve (S1): richiesta conferma reset variabili');
+        render();
+      } else {
+        triggerFlash('full');
+        showToast('Full Refresh completato');
+      }
+    }
+    function pressPowerLong() {
+      if (mode !== 'active') return;
+      overlay = null;
+      mode = 'sleep';
+      addLog('GPIO4 lungo: spegnimento manuale (/sleep.bmp)');
+      triggerFlash('full');
+      render();
+    }
+    function triggerStandby() {
+      if (mode !== 'active') return;
+      overlay = null;
+      mode = 'standby';
+      addLog('Standby automatico 5 min: VIAGGIATORE — Standby');
+      triggerFlash('full');
+      render();
+    }
+    function startWakeHold(e) {
+      if (e) e.preventDefault();
+      if (mode === 'active') return;
+      cancelWakeHold();
+      wakeStart = performance.now();
+      const bar = document.getElementById('wakeBar');
+      function tick() {
+        const pct = Math.min(100, ((performance.now() - wakeStart) / 3000) * 100);
+        bar.style.width = `${pct}%`;
+        if (pct < 100) {
+          wakeAnim = requestAnimationFrame(tick);
+        }
+      }
+      wakeAnim = requestAnimationFrame(tick);
+      wakeHoldTimer = setTimeout(() => {
+        mode = 'active';
+        bar.style.width = '0%';
+        addLog('Wake Guard 3s completato (silenzioso)');
+        triggerFlash('full');
+        render();
+      }, 3000);
+    }
+    function cancelWakeHold() {
+      if (wakeHoldTimer) {
+        clearTimeout(wakeHoldTimer);
+        wakeHoldTimer = null;
+        addLog('Wake Guard interrotto (<3s): ritorno in sleep');
+      }
+      if (wakeAnim) {
+        cancelAnimationFrame(wakeAnim);
+        wakeAnim = null;
+      }
+      const bar = document.getElementById('wakeBar');
+      if (bar) bar.style.width = '0%';
+    }
+    function swipeBack() {
+      if (mode !== 'active') return;
+      if (overlay) {
+        overlay = null;
+        render();
+        return;
+      }
+      if (state.screen === 2) backToVars();
+      else {
+        addLog('Swipe Indietro (S1): ritorno al sotto-menu Applicazioni');
+        showToast('← Torna ad Applicazioni');
+      }
+    }
+    function toggleCC() {
+      if (mode !== 'active') return;
+      overlay = overlay === 'cc' ? null : 'cc';
+      render();
+    }
+    function toggleNight() {
+      nightMode = !nightMode;
+      document.getElementById('eink').classList.toggle('night', nightMode);
+      document.getElementById('nightBtn').classList.toggle('active', nightMode);
+      triggerFlash('full');
+    }
+    function toggleGuides() {
+      showGuides = !showGuides;
+      document.getElementById('gestureGuides').classList.toggle('on', showGuides);
+      document.getElementById('guidesBtn').classList.toggle('active', showGuides);
+    }
+    function toggleRealScale() {
+      realScale = !realScale;
+      document.getElementById('realScaleBtn').classList.toggle('active', realScale);
+      document.getElementById('deviceShell').classList.toggle('real-scale', realScale);
+      updateScale();
+    }
+    function setInspectorTab(tab) {
+      inspectorTab = tab;
+      document.getElementById('tabRules').classList.toggle('active', tab === 'rules');
+      document.getElementById('tabJson').classList.toggle('active', tab === 'json');
+      renderInspector();
+    }
+
+    // Scenari rapidi SOLO nel pannello simulatore esterno
+    function applyScenario(name) {
+      mode = 'active';
+      overlay = null;
+      state.checkedIds = [];
+      state.exitCheckedIds = [];
+      state.forceIncludeIds = [];
+      state.forceExcludeIds = [];
+      state.onlyMissing = false;
+      state.page = 0;
+
+      if (name === 'verona_est') {
+        state.vars = {
+          days: 3, tMin: 20, tMax: 30, place: 'verona', transport: 'treno',
+          washer: true, washerOverride: false, workEvent: false, workPc: false,
+          beachSport: false, weather: { sun: true, rain: false, windCold: false }, abroad: false
+        };
+      } else if (name === 'reggio_est') {
+        state.vars = {
+          days: 7, tMin: 25, tMax: 35, place: 'reggio', transport: 'aereo_mano',
+          washer: true, washerOverride: false, workEvent: false, workPc: false,
+          beachSport: true, weather: { sun: true, rain: false, windCold: false }, abroad: false
+        };
+      } else if (name === 'lavoro_inv') {
+        state.vars = {
+          days: 2, tMin: 0, tMax: 10, place: 'altro', transport: 'treno',
+          washer: false, washerOverride: false, workEvent: true, workPc: true,
+          beachSport: false, weather: { sun: false, rain: true, windCold: true }, abroad: true
+        };
+      } else {
+        state = defaultState();
+      }
+      saveState(`scenario=${name}`);
+      triggerFlash('full');
+      render();
+    }
+
+    // Long-press pointer bindings per voci incluse in Schermata 2
+    function startItemHold(id, e) {
+      if (e.button !== undefined && e.button !== 0) return;
+      cancelItemHold();
+      holdFired = false;
+      holdItemId = id;
+      holdStart = performance.now();
+      const row = e.currentTarget;
+      const fill = row.querySelector('.hold-fill');
+      function step() {
+        const pct = Math.min(100, ((performance.now() - holdStart) / 600) * 100);
+        if (fill) fill.style.width = `${pct}%`;
+        if (pct < 100 && holdItemId === id) {
+          holdAnim = requestAnimationFrame(step);
+        }
+      }
+      holdAnim = requestAnimationFrame(step);
+      holdTimer = setTimeout(() => {
+        holdFired = true;
+        cancelItemHold();
+        manualRemoveItem(id);
+      }, 600);
+    }
+    function endItemHold(id) {
+      const fired = holdFired;
+      cancelItemHold();
+      if (!fired) toggleCheck(id);
+    }
+    function cancelItemHold() {
+      if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; }
+      if (holdAnim) { cancelAnimationFrame(holdAnim); holdAnim = null; }
+      holdItemId = null;
+      document.querySelectorAll('.hold-fill').forEach(el => { el.style.width = '0%'; });
+    }
+
+    // =========================================================================
+    // 4. PAGINAZIONE NETTA PER SCHERMATA 2 (ZERO RIGHE TAGLIATE)
+    // =========================================================================
+    function buildPages(computed) {
+      const { included, excluded } = computed;
+      const chk = new Set(state.checkedIds);
+      const exitChk = new Set(state.exitCheckedIds);
+      const isCarryOn = state.vars.transport === 'aereo_mano';
+      // Altezza utile esatta area lista: 800 - 60(hdr) - 48(tb) - 46(pager) - 60(home) - 8(pad) = 578 px
+      // Con avviso Aereo mano (-28 px): 550 px
+      const maxH = isCarryOn ? 548 : 576;
+
+      const entries = [];
+
+      // 1. Categorie valigia
+      for (const cat of CATEGORIES) {
+        const catItems = included.filter(i => i.category === cat.id);
+        if (catItems.length === 0) continue;
+
+        const visibleItems = state.onlyMissing
+          ? catItems.filter(i => !chk.has(i.id))
+          : catItems;
+
+        if (cat.collapsible) {
+          const done = catItems.filter(i => chk.has(i.id)).length;
+          if (state.onlyMissing && done === catItems.length) continue;
+          entries.push({
+            type: 'beauty_toggle',
+            h: 52,
+            label: cat.label,
+            done,
+            total: catItems.length,
+            expanded: state.beautyExpanded
+          });
+          if (state.beautyExpanded) {
+            for (const it of visibleItems) {
+              entries.push({ type: 'item', h: 44, item: it, checked: chk.has(it.id), sub: true });
+            }
+          }
+        } else {
+          if (visibleItems.length === 0) continue;
+          entries.push({ type: 'cat', h: 28, label: cat.label, count: visibleItems.length });
+          for (const it of visibleItems) {
+            entries.push({ type: 'item', h: 44, item: it, checked: chk.has(it.id), sub: false });
+          }
+        }
+      }
+
+      // 2. Prima di uscire di casa
+      const visibleExit = state.onlyMissing
+        ? EXIT_ITEMS.filter(e => !exitChk.has(e.id))
+        : EXIT_ITEMS;
+      if (visibleExit.length > 0) {
+        const exitDone = EXIT_ITEMS.filter(e => exitChk.has(e.id)).length;
+        entries.push({ type: 'cat_exit', h: 32, label: `Prima di uscire di casa (${exitDone}/${EXIT_ITEMS.length})` });
+        for (const ex of visibleExit) {
+          entries.push({ type: 'exit', h: 44, item: ex, checked: exitChk.has(ex.id) });
+        }
+      }
+
+      // 3. Esclusi dalla formula (sempre visibile in fondo per verifica!)
+      if (excluded.length > 0) {
+        entries.push({ type: 'cat_excluded', h: 32, label: `Esclusi dalla formula (${excluded.length}) · tap = Extra` });
+        for (const ex of excluded) {
+          entries.push({ type: 'excluded', h: 42, item: ex });
+        }
+      }
+
+      // Raggruppa in pagine rispettando maxH ed evitando header orfani a fine pagina
+      const pages = [];
+      let cur = [];
+      let curH = 0;
+
+      for (let i = 0; i < entries.length; i++) {
+        const e = entries[i];
+        const isHeader = e.type === 'cat' || e.type === 'cat_exit' || e.type === 'cat_excluded';
+        const nextH = (isHeader && i + 1 < entries.length) ? entries[i + 1].h : 0;
+
+        if (cur.length > 0 && curH + e.h + nextH > maxH) {
+          pages.push(cur);
+          cur = [];
+          curH = 0;
+          // Se la nuova pagina riparte nel mezzo di Esclusi o Prima di uscire, conteggia subito il titolo
+          if (e.type === 'excluded') {
+            cur.push({ type: 'cat_excluded', h: 32, label: `Esclusi dalla formula (continua) · tap = Extra` });
+            curH += 32;
+          } else if (e.type === 'exit') {
+            cur.push({ type: 'cat_exit', h: 32, label: `Prima di uscire di casa (continua)` });
+            curH += 32;
+          }
+        }
+        cur.push(e);
+        curH += e.h;
+      }
+      if (cur.length > 0) pages.push(cur);
+      if (pages.length === 0) pages.push([]);
+      return pages;
+    }
+
+    // =========================================================================
+    // 5. RENDERING SCHERMATE
+    // =========================================================================
+    function esc(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function renderScreen1(computed) {
+      const v = state.vars;
+      const counts = getCounts(computed.included);
+      const rawIntimo = v.days + 2;
+      const effIntimo = v.washer ? Math.min(rawIntimo, 8) : rawIntimo;
+      const intimoCapNote = v.washer && rawIntimo > 8 ? 'cap lav. 8' : `Giorni + 2`;
+
+      const shirtText = v.tMax > 20
+        ? `T-shirt ×${v.washer ? Math.min(Math.ceil(v.days * 1.5), 8) : Math.ceil(v.days * 1.5)}`
+        : `Camicie ×${v.washer ? Math.min(Math.ceil(v.days * 1.3), 8) : Math.ceil(v.days * 1.3)}`;
+      const vestText = v.tMax < 15 ? 'Canott. lana' : (v.tMax <= 25 ? 'Canott. norm.' : 'No canott.');
+      const washerTag = v.washerOverride ? 'man.' : 'auto';
+      const doorSub = counts.done > 0 ? `· ${counts.missing} da fare` : '';
+
+      return `
+        <div class="screen">
+          <div class="s1-header">
+            <div class="s1-title">VIAGGIATORE</div>
+            <div class="s1-meta">
+              AUTO-SAVE SD<br/>
+              LAV: ${v.washer ? 'SÌ' : 'NO'} (${washerTag.toUpperCase()})
+            </div>
+          </div>
+
+          <div class="s1-body">
+            <!-- Giorni + Temperature -->
+            <div class="grp">
+              <div class="num-row">
+                <div style="display:flex;align-items:center;gap:10px;">
+                  <span style="font-size:16px;font-weight:800;min-width:56px;">Giorni</span>
+                  <div class="stepper">
+                    <button onclick="stepDays(-1)" aria-label="Diminuisci giorni">−</button>
+                    <div class="val">${v.days}</div>
+                    <button onclick="stepDays(1)" aria-label="Aumenta giorni">+</button>
+                  </div>
+                </div>
+                <div class="days-badge">
+                  Intimo ×${effIntimo}
+                  <small>${intimoCapNote}</small>
+                </div>
+              </div>
+              <div class="num-row">
+                <div class="temp-pair">
+                  <div class="temp-col">
+                    <span class="temp-tag">T min</span>
+                    <div class="stepper compact">
+                      <button onclick="stepTemp('tMin', -5)">−</button>
+                      <div class="val">${v.tMin}°</div>
+                      <button onclick="stepTemp('tMin', 5)">+</button>
+                    </div>
+                  </div>
+                  <div class="temp-col">
+                    <span class="temp-tag">T max</span>
+                    <div class="stepper compact">
+                      <button onclick="stepTemp('tMax', -5)">−</button>
+                      <div class="val">${v.tMax}°</div>
+                      <button onclick="stepTemp('tMax', 5)">+</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Luogo -->
+            <div class="grp">
+              <div class="grp-label">
+                <span>Luogo</span>
+                <span class="grp-sub">eredita default lavatrice</span>
+              </div>
+              <div class="pill-row cols-3">
+                <button class="pill ${v.place === 'verona' ? 'active' : ''}" onclick="setPlace('verona')">Verona</button>
+                <button class="pill ${v.place === 'reggio' ? 'active' : ''}" onclick="setPlace('reggio')">Reggio Cal.</button>
+                <button class="pill ${v.place === 'altro' ? 'active' : ''}" onclick="setPlace('altro')">Altro</button>
+              </div>
+              <div class="place-note">${esc(PLACE_META[v.place].note)}</div>
+            </div>
+
+            <!-- Mezzo -->
+            <div class="grp">
+              <div class="grp-label">
+                <span>Mezzo di trasporto</span>
+                ${v.transport === 'aereo_mano' ? '<span class="grp-sub" style="color:var(--black);font-weight:800;">Liquidi ≤100 ml · [Ingombro]</span>' : ''}
+              </div>
+              <div class="pill-row cols-4">
+                <button class="pill sm ${v.transport === 'auto' ? 'active' : ''}" onclick="setTransport('auto')">Auto</button>
+                <button class="pill sm ${v.transport === 'treno' ? 'active' : ''}" onclick="setTransport('treno')">Treno</button>
+                <button class="pill sm ${v.transport === 'aereo_mano' ? 'active' : ''}" onclick="setTransport('aereo_mano')">Aereo<br/>mano</button>
+                <button class="pill sm ${v.transport === 'aereo_stiva' ? 'active' : ''}" onclick="setTransport('aereo_stiva')">Aereo<br/>stiva</button>
+              </div>
+            </div>
+
+            <!-- Toggle booleani -->
+            <div class="grp">
+              <div class="grp-label">
+                <span>Opzioni viaggio</span>
+                <span class="grp-sub">calcolo live automatico</span>
+              </div>
+              <div class="pill-row cols-2">
+                <button class="pill ${v.washer ? 'active' : ''}" onclick="toggleWasher()">
+                  Lavatrice: ${v.washer ? 'Sì' : 'No'}
+                  <span class="mini-tag">${washerTag}</span>
+                </button>
+                <button class="pill ${v.abroad ? 'active' : ''}" onclick="toggleFlag('abroad')">
+                  Estero: ${v.abroad ? 'Sì' : 'No'}
+                </button>
+                <button class="pill ${v.workEvent ? 'active' : ''}" onclick="toggleFlag('workEvent')">
+                  Evento lavoro: ${v.workEvent ? 'Sì' : 'No'}
+                </button>
+                <button class="pill ${v.workPc ? 'active' : ''}" onclick="toggleFlag('workPc')">
+                  Lavoro al PC: ${v.workPc ? 'Sì' : 'No'}
+                </button>
+                <button class="pill ${v.beachSport ? 'active' : ''}" onclick="toggleFlag('beachSport')">
+                  Mare / Sport: ${v.beachSport ? 'Sì' : 'No'}
+                </button>
+                <div class="info-chip">
+                  ${esc(shirtText)}
+                  <span>${esc(vestText)} · ${v.tMin < 20 ? 'Felpa Sì' : 'No felpa'}</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Meteo multipli -->
+            <div class="grp">
+              <div class="grp-label">
+                <span>Meteo previsto</span>
+                <span class="grp-sub">scelta multipla</span>
+              </div>
+              <div class="pill-row cols-3">
+                <button class="pill ${v.weather.sun ? 'active' : ''}" onclick="toggleWeather('sun')">Sole</button>
+                <button class="pill ${v.weather.rain ? 'active' : ''}" onclick="toggleWeather('rain')">Pioggia</button>
+                <button class="pill ${v.weather.windCold ? 'active' : ''}" onclick="toggleWeather('windCold')">Vento/Freddo</button>
+              </div>
+            </div>
+
+            <!-- Porta -->
+            <button class="door-btn" onclick="openChecklist()">
+              <span>Apri Checklist (${counts.total} voci) ›</span>
+              ${doorSub ? `<small>${doorSub}</small>` : ''}
+            </button>
+          </div>
+
+          <div class="home-safe">
+            <div class="home-bar"></div>
+            <span>Swipe ↑ Home</span>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderScreen2(computed) {
+      const counts = getCounts(computed.included);
+      const pct = counts.total > 0 ? Math.round((counts.done / counts.total) * 100) : 0;
+      const pages = buildPages(computed);
+      if (state.page >= pages.length) state.page = Math.max(0, pages.length - 1);
+      const entries = pages[state.page] || [];
+      const isCarryOn = state.vars.transport === 'aereo_mano';
+
+      let listHtml = '';
+      if (entries.length === 0) {
+        listHtml = `
+          <div class="empty-state">
+            <strong>Tutto pronto!</strong>
+            <span>Nessuna voce mancante con il filtro attivo.</span>
+          </div>`;
+      } else {
+        listHtml = entries.map(e => {
+          if (e.type === 'cat') {
+            return `<div class="list-cat"><span>${esc(e.label)}</span><span>${e.count}</span></div>`;
+          }
+          if (e.type === 'cat_exit') {
+            return `<div class="list-cat exit"><span>${esc(e.label)}</span><span>CHECK</span></div>`;
+          }
+          if (e.type === 'cat_excluded') {
+            return `<div class="list-cat excluded"><span>${esc(e.label)}</span><span></span></div>`;
+          }
+          if (e.type === 'beauty_toggle') {
+            const arrow = e.expanded ? '▾' : '▸';
+            return `
+              <div class="item-row beauty-toggle" onclick="toggleBeauty()">
+                <div style="display:flex;align-items:center;gap:8px;">
+                  <span>${arrow}</span>
+                  <span>${esc(e.label)}</span>
+                </div>
+                <span style="font-size:13px;font-weight:800;">(${e.done}/${e.total})</span>
+              </div>`;
+          }
+          if (e.type === 'item') {
+            const it = e.item;
+            const qtyHtml = it.qtyInfo.qty === null
+              ? `<span class="qty manual">man.</span>`
+              : `<span class="qty">×${it.qtyInfo.qty}</span>`;
+            const badges = `
+              ${it.bulky ? '<span class="badge bulky">Ingombro</span>' : ''}
+              ${it.extra ? '<span class="badge">Extra</span>' : ''}`;
+            return `
+              <div class="item-row ${e.checked ? 'checked' : ''} ${e.sub ? 'beauty-sub' : ''}"
+                onpointerdown="startItemHold('${it.id}', event)"
+                onpointerup="endItemHold('${it.id}')"
+                onpointerleave="cancelItemHold()"
+                onpointercancel="cancelItemHold()"
+                oncontextmenu="return false;">
+                <div class="hold-fill"></div>
+                <div class="chk ${e.checked ? 'on' : ''}">${e.checked ? '✓' : ''}</div>
+                <div class="item-main">
+                  <div class="item-name-line">
+                    <span class="item-name">${esc(it.label)}</span>
+                    ${badges}
+                  </div>
+                </div>
+                ${qtyHtml}
+              </div>`;
+          }
+          if (e.type === 'exit') {
+            const ex = e.item;
+            return `
+              <div class="item-row ${e.checked ? 'checked' : ''}" onclick="toggleExitCheck('${ex.id}')">
+                <div class="chk ${e.checked ? 'on' : ''}">${e.checked ? '✓' : ''}</div>
+                <div class="item-main">
+                  <span class="item-name">${esc(ex.label)}</span>
+                </div>
+              </div>`;
+          }
+          if (e.type === 'excluded') {
+            const ex = e.item;
+            return `
+              <div class="item-row excluded-row" onclick="manualRestoreItem('${ex.id}')">
+                <div class="chk plus">+</div>
+                <div class="item-main">
+                  <div class="item-name-line">
+                    <span class="item-name">${esc(ex.label)}</span>
+                    ${ex.manualRemoved ? '<span class="badge">Rimosso</span>' : ''}
+                  </div>
+                  <span class="item-reason">${esc(ex.reason)}</span>
+                </div>
+              </div>`;
+          }
+          return '';
+        }).join('');
+      }
+
+      return `
+        <div class="screen">
+          <div class="s2-header">
+            <button class="back-chip" onclick="backToVars()">‹ Vars</button>
+            <div class="s2-progress-wrap">
+              <div class="s2-progress-top">
+                <span>${counts.done} / ${counts.total} spuntate</span>
+                <small>${pct}%</small>
+              </div>
+              <div class="s2-pbar"><div style="width:${pct}%;"></div></div>
+            </div>
+          </div>
+
+          <div class="s2-toolbar">
+            <button class="tb-btn ${state.onlyMissing ? 'active' : ''}" onclick="toggleOnlyMissing()">
+              ${state.onlyMissing ? '●' : '○'} Solo mancanti (${counts.missing})
+            </button>
+            <button class="tb-btn" onclick="openResetS2()">↻ Reset</button>
+          </div>
+
+          ${isCarryOn ? `
+            <div class="s2-alert">
+              <span>✈ Aereo mano: liquidi ≤ 100 ml in Beauty</span>
+              <span>Controlla [INGOMBRO]</span>
+            </div>` : ''}
+
+          <div class="s2-list">${listHtml}</div>
+
+          <div class="s2-pager">
+            <button class="pg-btn" ${state.page <= 0 ? 'disabled' : ''} onclick="changePage(-1, ${pages.length})">◄ Prec.</button>
+            <span class="pg-info">${state.page + 1} / ${pages.length}</span>
+            <button class="pg-btn" ${state.page >= pages.length - 1 ? 'disabled' : ''} onclick="changePage(1, ${pages.length})">Succ. ►</button>
+          </div>
+
+          <div class="home-safe">
+            <div class="home-bar"></div>
+            <span>Swipe ↑ Home</span>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderOverlays(computed) {
+      let html = '';
+      if (overlay === 'confirm_reset_vars') {
+        html += `
+          <div class="overlay">
+            <div class="dialog">
+              <h2>Reset variabili?</h2>
+              <p>Azzera giorni, temperature, luogo, mezzo, opzioni e override manuali ai valori predefiniti.</p>
+              <button class="dlg-btn primary" onclick="confirmResetVars()">Conferma reset variabili</button>
+              <button class="dlg-btn" onclick="closeOverlay()">Annulla</button>
+            </div>
+          </div>`;
+      } else if (overlay === 'confirm_reset_s2') {
+        html += `
+          <div class="overlay">
+            <div class="dialog">
+              <h2>Reset checklist</h2>
+              <p>Scegli cosa azzerare per preparare il prossimo viaggio:</p>
+              <button class="dlg-btn primary" onclick="confirmResetSpunte()">Solo spunte (mantieni variabili)</button>
+              <button class="dlg-btn" onclick="confirmResetAll()">Nuovo viaggio (azzera tutto)</button>
+              <button class="dlg-btn" onclick="closeOverlay()">Annulla</button>
+            </div>
+          </div>`;
+      } else if (overlay === 'cc') {
+        html += `
+          <div class="cc-sheet">
+            <div class="cc-head">
+              <span>CENTRO DI CONTROLLO</span>
+              <span style="cursor:pointer;border:1.5px solid var(--black);padding:0 6px;" onclick="toggleCC()">✕</span>
+            </div>
+            <div class="cc-grid">
+              <button class="dlg-btn" style="height:40px;font-size:13px;" onclick="toggleNight()">☾ Notte</button>
+              <button class="dlg-btn" style="height:40px;font-size:13px;" onclick="toggleCC();triggerFlash('full')">↻ Pulisci</button>
+              <button class="dlg-btn" style="height:40px;font-size:13px;" onclick="toggleCC();showToast('Wi-Fi offline (locale)')">⇄ Wi-Fi / Sync</button>
+              <button class="dlg-btn" style="height:40px;font-size:13px;" onclick="toggleCC();showToast('IMU 180° Auto')">⟲ IMU Auto</button>
+            </div>
+            <button class="dlg-btn primary" style="height:42px;font-size:13px;" onclick="toggleCC();pressPowerLong()">⏻ Spegni dispositivo</button>
+          </div>`;
+      }
+
+      if (mode === 'standby') {
+        const counts = getCounts(computed.included);
+        const v = state.vars;
+        const sub = state.screen === 2
+          ? `${counts.done} / ${counts.total} spuntate`
+          : `${v.days} gg · ${PLACE_META[v.place].label} · ${TRANSPORT_LABELS[v.transport]}`;
+        html += `
+          <div class="standby-screen">
+            <div class="standby-title">VIAGGIATORE — Standby</div>
+            <div class="standby-line"></div>
+            <div class="standby-sub">${esc(sub)}</div>
+            <div class="standby-hint">Tieni POWER (GPIO4) 3s silenzioso per riprendere</div>
+          </div>`;
+      } else if (mode === 'sleep') {
+        html += `
+          <div class="sleep-screen">
+            <div class="sleep-frame">
+              <div style="font-size:13px;letter-spacing:0.14em;font-weight:700;">IMMAGINE CUSTOM</div>
+              <div style="font-size:24px;font-weight:900;letter-spacing:0.06em;">/sleep.bmp</div>
+              <div style="font-size:12px;opacity:0.8;">Spegnimento manuale globale</div>
+            </div>
+            <div style="font-size:12px;opacity:0.75;margin-top:8px;">Tieni POWER (GPIO4) 3s silenzioso per accendere</div>
+          </div>`;
+      }
+
+      if (toastMsg && mode === 'active') {
+        html += `<div class="toast">${esc(toastMsg)}</div>`;
+      }
+      return html;
+    }
+
+    function renderInspector() {
+      const box = document.getElementById('inspector');
+      const computed = computeChecklist();
+      if (inspectorTab === 'json') {
+        box.textContent = JSON.stringify(state, null, 2);
+        return;
+      }
+      const counts = getCounts(computed.included);
+      const lines = [];
+      lines.push(`INCLUSE: ${counts.total} voci (${counts.done} spuntate, ${counts.missing} mancanti)`);
+      lines.push(`ESCLUSE: ${computed.excluded.length} voci`);
+      lines.push('--- FORMULE CHIAVE ---');
+      for (const it of computed.included) {
+        if (['calze', 'mutande', 'canottiera', 'canottiera_lana', 'pantaloni', 'maglie_tshirt', 'camicie_ml', 'felpa', 'costumi', 'camicia_elegante', 'caricatore_multiplo', 'caricatore_singolo', 'cuscino_reflusso', 'stirella', 'sacchetto_liquidi'].includes(it.id)) {
+          const q = it.qtyInfo.qty === null ? 'manuale' : `×${it.qtyInfo.qty}`;
+          lines.push(`• ${it.label}: ${q} [${it.qtyInfo.formula}] (${it.reason})`);
+        }
+      }
+      lines.push('--- ESCLUSE ---');
+      for (const ex of computed.excluded) {
+        lines.push(`× ${ex.label} (${ex.reason})`);
+      }
+      box.textContent = lines.join('\n');
+    }
+
+    function render() {
+      const computed = computeChecklist();
+      const root = document.getElementById('appRoot');
+      root.innerHTML = (state.screen === 1 ? renderScreen1(computed) : renderScreen2(computed)) + renderOverlays(computed);
+      renderInspector();
+    }
+
+    // Scala responsive del display 480x800 (con opzione 1:1 reale 235 PPI)
+    function updateScale() {
+      const eink = document.getElementById('eink');
+      const scaler = document.getElementById('scaler');
+      const label = document.getElementById('scaleLabel');
+      let scale = 1;
+      if (realScale) {
+        // 3,97" diagonale ≈ 52 mm x 86 mm; su monitor tipico ~96 PPI -> ~196 px largh (~0.408x)
+        scale = 0.41;
+        label.textContent = '1:1 (~52×86 mm)';
+      } else {
+        const maxW = Math.min(480, Math.max(280, window.innerWidth - 56));
+        const maxH = window.innerHeight > 760 ? Math.min(800, window.innerHeight - 150) : 720;
+        scale = Math.min(maxW / 480, maxH / 800, 0.92);
+        label.textContent = `SCALA ${Math.round(scale * 100)}%`;
+      }
+      eink.style.transform = `scale(${scale})`;
+      scaler.style.width = `${Math.round(480 * scale)}px`;
+      scaler.style.height = `${Math.round(800 * scale)}px`;
+    }
+
+    window.addEventListener('resize', updateScale);
+    updateScale();
+    addLog('Prototipo VIAGGIATORE avviato (480×800 1-bit)');
+    render();
+  </script>
+</body>
+</html>
