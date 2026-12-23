@@ -1,5 +1,7 @@
 #include "SleepActivity.h"
 
+#include "../../apps_local/viaggiatore/ViaggiatoreState.h"
+
 #include <BitmapHelpers.h>
 #include <BmpToBmpConverter.h>
 #include <BoardConfig.h>
@@ -713,6 +715,12 @@ void SleepActivity::onEnter() {
       renderer.displayBuffer(kSleepClean);
       return renderGamePausedSleepScreen();
     }
+    if (APP_STATE.lastSleepContext == 3) {
+      // Standby da VIAGGIATORE: schermata dedicata 1 riga + stato checklist.
+      renderer.clearScreen();
+      renderer.displayBuffer(kSleepClean);
+      return renderViaggiatoreStandbySleepScreen();
+    }
     // Standby da Home / altro: schermata minimale pulita "STANDBY".
     renderer.clearScreen();
     renderer.displayBuffer(kSleepClean);
@@ -1221,5 +1229,25 @@ void SleepActivity::renderGamePausedSleepScreen() const {
 
   renderer.drawCenteredText(NOTOSANS_12_FONT_ID, boxY + boxH + 24, "Griglia nascosta - Timer fermo", true,
                             EpdFontFamily::REGULAR);
+  renderer.displayBuffer(kSleepClean);
+}
+
+void SleepActivity::renderViaggiatoreStandbySleepScreen() const {
+  const int pageWidth = renderer.getScreenWidth();
+  const int pageHeight = renderer.getScreenHeight();
+  const int centerY = pageHeight / 2;
+
+  renderer.clearScreen();
+  const char* title = "VIAGGIATORE \xE2\x80\x94 Standby";
+  const int titleH = renderer.getLineHeight(NOTOSANS_16_FONT_ID);
+  renderer.drawCenteredText(NOTOSANS_16_FONT_ID, centerY - titleH - 18, title, true, EpdFontFamily::BOLD);
+
+  renderer.fillRect((pageWidth - 140) / 2, centerY, 140, 2, true);
+
+  const char* status = viaggiatore_state::lastStandbyStatus();
+  renderer.drawCenteredText(NOTOSANS_12_FONT_ID, centerY + 20, status, true, EpdFontFamily::BOLD);
+
+  const char* hint = "Tieni POWER (GPIO4) 3s silenzioso per riprendere";
+  renderer.drawCenteredText(SMALL_FONT_ID, pageHeight - 46, hint, true, EpdFontFamily::REGULAR);
   renderer.displayBuffer(kSleepClean);
 }

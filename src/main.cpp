@@ -640,6 +640,9 @@ void enterDeepSleep(bool fromTimeout = false, bool unattended = false) {
                (strcmp(activeName, "SpellingBee") == 0 || strcmp(activeName, "Spelling Bee") == 0)) {
       APP_STATE.lastSleepContext = 2;
       APP_STATE.lastSleepGameTitle = "SPELLING BEE";
+    } else if (activeName != nullptr && strcmp(activeName, "Viaggiatore") == 0) {
+      APP_STATE.lastSleepContext = 3;
+      APP_STATE.lastSleepGameTitle = "VIAGGIATORE";
     } else {
       APP_STATE.lastSleepContext = 0;
       APP_STATE.lastSleepGameTitle.clear();

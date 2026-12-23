@@ -47,6 +47,7 @@
 #include "trivia/TriviaActivity.h"
 #include "ui/ToyboxIcons.h"
 #include "underhand/UnderhandActivity.h"
+#include "viaggiatore/ViaggiatoreActivity.h"
 #include "wallpapers/WallpapersActivity.h"
 #include "wavelength/WavelengthActivity.h"
 #include "weather/WeatherActivity.h"
@@ -110,6 +111,7 @@ constexpr shelf::Item kApps[] = {
     {"POMODORO", &icon_pomodoro_32, &PomodoroActivity::create},
     {"SIGN", &icon_sign_32, &SignActivity::create},
     {"SKETCHPAD", &icon_sketchpad_32, &SketchActivity::create},
+    {"VIAGGIATORE", &icon_murdle_face_clues_32, &ViaggiatoreActivity::create},
 };
 
 // The two rows Home grows, in reading order. Titles are Title Case because
@@ -293,7 +295,9 @@ void seedDefaultHiddenIfMissing() {
     hiddenItems.set(title, true);
   }
   for (int i = 0; i < static_cast<int>(sizeof(kApps) / sizeof(shelf::Item)); ++i) {
-    hiddenItems.set(kApps[i].title, true);
+    const char* title = kApps[i].title;
+    if (strcasecmp(title, "VIAGGIATORE") == 0) continue;
+    hiddenItems.set(title, true);
   }
 }
 
