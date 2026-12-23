@@ -293,8 +293,8 @@
       cursor: default;
     }
     .home-footer {
-      height: 122px; /* 58px pulsante + 64px margine swipe Home */
-      padding: 10px 24px 62px;
+      height: 70px; /* 48px pulsante + 10px top + 12px bottom (tap e swipe Home sono separati) */
+      padding: 10px 24px 12px;
       border-top: 2px solid var(--black);
       display: flex;
       align-items: center;
@@ -374,7 +374,7 @@
     .lyrics-area {
       flex: 1;
       position: relative;
-      padding: 10px 10px 60px; /* 60px bottom safe area sopra swipe Home */
+      padding: 10px 10px 12px; /* piena altezza 800px: tap e swipe ↑ Home sono separati */
       overflow: hidden;
       cursor: pointer;
     }
@@ -391,7 +391,7 @@
     .lyrics-page-indicator {
       position: absolute;
       right: 10px;
-      bottom: 62px;
+      bottom: 12px;
       font-size: 12px;
       font-weight: 700;
       color: var(--black);
@@ -402,14 +402,14 @@
       pointer-events: none;
     }
 
-    /* Colonna destra Opzione B: 82px (GUI/UKE + fino a 6 schemi senza frecce + Ingranaggio) */
+    /* Colonna destra Opzione B: 82px (GUI/UKE + fino a 6 schemi + Ingranaggio in fondo) */
     .song-right {
       width: 82px;
       height: 800px;
       display: flex;
       flex-direction: column;
       align-items: center;
-      padding: 8px 3px 60px; /* 60px margine swipe Home */
+      padding: 8px 3px 12px; /* piena altezza 800px */
       gap: 5px;
       flex-shrink: 0;
     }
@@ -530,7 +530,7 @@
       display: flex;
       flex-direction: column;
       background: var(--white);
-      padding: 16px 20px 62px; /* 62px margine swipe Home */
+      padding: 16px 20px 14px; /* piena altezza 800px */
       gap: 12px;
       overflow: hidden;
     }
@@ -642,10 +642,10 @@
       align-self: center;
     }
     .preview-box.chords-preview {
-      max-height: 156px;
+      max-height: 174px;
     }
     .preview-box.lyrics-preview {
-      height: 136px;
+      height: 164px;
     }
     .key-hint {
       font-size: 13px;
@@ -683,7 +683,7 @@
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      padding: 30px 28px 66px;
+      padding: 28px 28px 24px;
       text-align: center;
       gap: 16px;
     }
@@ -992,8 +992,8 @@
               <div class="guide-zone" style="top:0; left:0; bottom:0; width:120px; border-color:rgba(20,90,200,0.8); background:rgba(20,90,200,0.06); color:#104498; align-items:center;">
                 Swipe → Indietro<br />(0–120 px)
               </div>
-              <div class="guide-zone" style="bottom:0; left:0; right:0; height:60px; border-color:rgba(20,130,60,0.85); background:rgba(20,130,60,0.08); color:#0e622b;">
-                Swipe ↑ Home globale (fascia sicurezza 60 px)
+              <div class="guide-zone" style="bottom:0; left:0; right:0; height:32px; border-color:rgba(20,130,60,0.85); background:rgba(20,130,60,0.08); color:#0e622b;">
+                Swipe ↑ Home dal bordo (tap libero!)
               </div>
             </div>
 
@@ -1760,7 +1760,7 @@
       const pages = [];
       let cur = [];
       let used = 0;
-      const maxH = 540;
+      const maxH = 592;
       for (let i = 0; i < items.length; i++) {
         const it = items[i];
         const h = it.type === "artist" ? 48 : 47;
@@ -1870,7 +1870,7 @@
       // 2. Calcola paginazione esatta dell'area testo residua
       requestAnimationFrame(() => {
         const boxH = chordsBox.getBoundingClientRect().height / getCurrentScale();
-        const availH = Math.max(160, 800 - boxH - 10 - 60); // padding top 10 + safe bottom 60
+        const availH = Math.max(160, 800 - boxH - 10 - 12); // padding top 10 + bottom 12 (piena altezza 800px)
         const linesPerPage = Math.max(3, Math.floor(availH / lineH));
 
         const wrapped = wrapTextHanging(song.lyrics, pref.font, fontPx, 376);
@@ -1925,7 +1925,7 @@
       const pref = getSongPref(song.id);
       const chords = collectUniqueChords(song, pref);
       const needArrows = chords.length > 6;
-      const perPage = needArrows ? 5 : 6;
+      const perPage = 6; // con piena altezza 800px ci stanno 6 schemi anche con le frecce ▲/▼
       const totalPages = Math.max(1, Math.ceil(chords.length / perPage));
       if (state.chordPage >= totalPages) state.chordPage = totalPages - 1;
       if (state.chordPage < 0) state.chordPage = 0;
@@ -2007,7 +2007,7 @@
         "Riga nuova con accenti: perché così è più chiaro."
       ];
       const wrapped = wrapTextHanging(sampleLines, pref.font, fontPx, 376);
-      const maxPreviewLines = Math.max(2, Math.floor(116 / lineH)); // 136 - 4 border - 16 padding = 116px
+      const maxPreviewLines = Math.max(2, Math.floor(144 / lineH)); // 164 - 4 border - 16 padding = 144px
       const prevEl = $("previewLyrics");
       prevEl.innerHTML = "";
       for (const ln of wrapped.slice(0, maxPreviewLines)) {

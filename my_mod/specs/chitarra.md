@@ -45,7 +45,7 @@
 | **`POWER / OK` (`GPIO4`) pressione lunga** | Spegnimento manuale con **Immagine Personalizzata globale** (`/sleep.bmp`). |
 | **Wake Guard (`GPIO4`) da Deep Sleep** | **3 secondi consecutivi, completamente silenzioso** (buzzer spento, risveglio touch disattivato). |
 | **Swipe Indietro (SX→DX, `0–120 px`)** | `IMPOSTAZIONI` → `SONG` → `HOME` (`IL CANTATORE`) → sotto-menu `Applicazioni`. Letto in testa a `loop()`. |
-| **Swipe Home (dal bordo inferiore ↑)** | Salva le preferenze e torna alla Home di sistema. *(Tutti i tasti inferiori mantengono un margine sicuro di ~`56–60 px` dal bordo basso).* |
+| **Swipe Home (dal bordo inferiore ↑)** | Salva le preferenze e torna alla Home di sistema. *(Solo lo scorrimento attiva la Home; i tap nella fascia inferiore restano separati, quindi tutte le schermate sfruttano l'intera altezza `800 px` con `12–14 px` di respiro).* |
 | **Swipe Centro di Controllo (bordo sup. ↓)** | Sempre accessibile da ogni schermata (`Notte`, `Pulisci`, `Wi-Fi / Sync`, `IMU`, `Spegni`). |
 | **Standby Automatico (timeout specifico)** | **`10 minuti`** di inattività (override locale del default globale di `5 min` di `core-system.md`). Mostra schermata pulita **`IN PAUSA`** con **Titolo** e **Artista** del brano aperto (se da `HOME`, schermata `STANDBY` minimale). Al risveglio `POWER` 3s riapre la stessa identica pagina. |
 
@@ -64,9 +64,8 @@
   - Sotto ogni artista compaiono i **titoli** dei suoi brani (righe ampie, target touch comodo ≥ `44–48 px`).
   - **Paginazione** automatica se i brani superano lo spazio disponibile: quando serve, compare una micro-riga `◄  1 / 2  ►` (navigabile anche con `UP` / `DOWN`).
   - Un tap sul titolo apre direttamente la schermata `SONG` del brano con le sue impostazioni salvate.
-- **Footer Sincronizzazione (`680 – 736 px`):**
-  - Pulsante centrato con bordo netto 1-bit: **icona rotella/sync (`↻`) + `SINCRONIZZA`**.
-  - Lasciati **`64 px` liberi in basso** (`736 – 800 px`) per la gesture globale **Home** senza tocchi accidentali.
+- **Footer Sincronizzazione (`730 – 800 px`):**
+  - Pulsante centrato con bordo netto 1-bit: **icona rotella/sync (`↻`) + `SINCRONIZZA`** con `12 px` di respiro dal bordo basso (nessuna fascia vuota sprecata: pressione e swipe Home sono gesti separati).
 - **Stato overlay `SINCRONIZZA` (Opzione A):**
   - Al tap avvia la modalità **Wi-Fi Transfer** già integrata in CrossPlay (`http://crosspoint.local` / IP locale), mostrando:
     - Stato connessione Wi-Fi / SSID
@@ -74,15 +73,15 @@
     - Numero brani caricati sulla MicroSD
     - Pulsante **`CHIUDI`** (alla chiusura ricarica l'elenco brani preservando `chitarra_prefs.json`).
 
-### 3.2 Schermata 2 — `SONG` (Vista Esecuzione — Opzione B Compatta)
+### 3.2 Schermata 2 — `SONG` (Vista Esecuzione — Opzione B Compatta, Piena Altezza `800 px`)
 > Riferimenti visivi `480×800` 1:1 in `my_mod/prototypes/chitarra-refs/` (`sheet_overview.png`, `02_song_6chords_no_arrows.png`, `03_song_9chords_gui.png`, `04_song_9chords_uke.png`, `05_song_size18.png`).
 
 Layout fisso a **2 colonne** con divisore verticale netto (`2 px`):
 
 | Colonna | Larghezza | Contenuto & Regole UX |
 | :--- | :--- | :--- |
-| **Sinistra (Contenuto)** | **`398 px`** (`x: 0..398`, bordo dx `2 px` → `396 px` interni, padding `10 px` → area utile **`376 px`**) | Divisa verticalmente in:<br>1. **Area Accordi (in alto, altezza variabile):** `TITOLO DELLA CANZONE` + **sezioni uniche senza ripetizioni** (di norma titolo + `3–4` righe, es. `Strofa: Am - G - F - E7`, `Rit: C - G - Dm - Am - E7`). **Interlinea stretta** (`~1.18×`). Dimensione font e interlinea **scalano proporzionalmente** al valore `Dimensione testo` scelto in `IMPOSTAZIONI`. Tetto di sicurezza massimo `330 px` (~`41%`) per garantire sempre spazio leggibile al testo sotto.<br>2. **Separatore tratteggiato** (`2 px`).<br>3. **Area `TESTO` (in basso, altezza residua fino a `y: 740 px`):** solo il testo della canzone. **Cambiare pagina aggiorna esclusivamente questa zona** (titolo, sequenza accordi e colonna schemi restano fermi!).<br>• **Tap nella zona centrale/destra del testo** (`x ≥ 120 px`, rispettando il quarto sinistro `0–120 px` riservato allo swipe globale Indietro) → **pagina successiva**.<br>• **Tasti fisici:** `UP` = pagina precedente, `DOWN` = pagina successiva.<br>• **Rientro sporgente (*hanging indent*):** quando un verso è troppo lungo e va a capo automaticamente, ogni riga di continuazione inizia **rientrata di 2 spazi** (min `12 px`).<br>• **Indicatore pagina discreto** (es. `1/2`) in basso a destra dell'area testo (`bottom: 62 px`, sopra il margine sicuro `60 px` dallo swipe Home). |
-| **Destra (Schemi — Opzione B)** | **`82 px`** (`x: 398..480`, padding `3 px`, ≈ **`8,9 mm`** a `235 PPI`) | Tre zone verticali:<br>1. **Alto (`y: 8..50 px`):** pulsante **`GUI` / `UKE`** (`74×42 px`, alterna chitarra 6 corde ↔ ukulele 4 corde; salvato per singola canzone).<br>2. **Centro (`y: 55..689 px`):** colonna verticale **`SCHEMI DEGLI ACCORDI`** (`74×76 px` SVG ciascuno, corde centrate: 6 corde chitarra con passo `~11,2 px` e pallini `r = 3,7 px`; 4 corde ukulele con `r = 4,2 px`).<br>• **Numero tasto alto inline (`baseFret > 1`):** mostrato **accanto al nome accordo** (es. **`Bm 2f`**) anziché in una colonna vuota a sinistra della tastiera → fa risparmiare ~`19 px` di larghezza!<br>• **Fino a `6` accordi unici:** tutti visibili insieme **senza frecce**.<br>• **Da `7+` accordi unici:** compaiono automaticamente le frecce **`▲` / `▼`** (`74×24 px`) con **`5` schemi per pagina**.<br>• **Tap sul singolo schema:** passa alla diteggiatura alternativa successiva (ciclo **max 4 varianti** `1→2→3→4→1`, salvato per singola canzone). **Nessun pallino o numero sotto il diagramma.**<br>• **Nota hardware `SSD2677`:** disegnare i simboli `×` e `○` leggermente spessi (`≥ 1,2–1,4 px`) per massima nitidezza a 1-bit senza frontlight.<br>3. **Basso (`y: 694..740 px`):** pulsante **rotellina `⚙`** (`74×46 px`) che apre `IMPOSTAZIONI` per la canzone corrente (**`60 px` di margine sicuro** sopra il bordo inferiore per lo swipe Home). |
+| **Sinistra (Contenuto)** | **`398 px`** (`x: 0..398`, bordo dx `2 px` → `396 px` interni, padding `10 px` → area utile **`376 px`**) | Divisa verticalmente in:<br>1. **Area Accordi (in alto, altezza variabile):** `TITOLO DELLA CANZONE` + **sezioni uniche senza ripetizioni** (di norma titolo + `3–4` righe, es. `Strofa: Am - G - F - E7`, `Rit: C - G - Dm - Am - E7`). **Interlinea stretta** (`~1.18×`). Dimensione font e interlinea **scalano proporzionalmente** al valore `Dimensione testo` scelto in `IMPOSTAZIONI`. Tetto di sicurezza massimo `330 px` (~`41%`) per garantire sempre spazio leggibile al testo sotto.<br>2. **Separatore tratteggiato** (`2 px`).<br>3. **Area `TESTO` (in basso, altezza residua fino a `y: 788 px`, solo `12 px` di margine inferiore):** solo il testo della canzone. **Cambiare pagina aggiorna esclusivamente questa zona** (titolo, sequenza accordi e colonna schemi restano fermi!).<br>• **Tap nella zona centrale/destra del testo** (`x ≥ 120 px`, rispettando il quarto sinistro `0–120 px` riservato allo swipe globale Indietro) → **pagina successiva**.<br>• **Tasti fisici:** `UP` = pagina precedente, `DOWN` = pagina successiva.<br>• **Rientro sporgente (*hanging indent*):** quando un verso è troppo lungo e va a capo automaticamente, ogni riga di continuazione inizia **rientrata di 2 spazi** (min `12 px`).<br>• **Indicatore pagina discreto** (es. `1/2`) in basso a destra dell'area testo (`bottom: 12 px`). |
+| **Destra (Schemi — Opzione B)** | **`82 px`** (`x: 398..480`, padding `3 px`, ≈ **`8,9 mm`** a `235 PPI`) | Tre zone verticali su piena altezza (`y: 8..788 px`):<br>1. **Alto (`y: 8..50 px`):** pulsante **`GUI` / `UKE`** (`74×42 px`, alterna chitarra 6 corde ↔ ukulele 4 corde; salvato per singola canzone).<br>2. **Centro (`y: 55..737 px`):** colonna verticale **`SCHEMI DEGLI ACCORDI`** (`74×76 px` SVG ciascuno, corde centrate: 6 corde chitarra con passo `~11,2 px` e pallini `r = 3,7 px`; 4 corde ukulele con `r = 4,2 px`).<br>• **Numero tasto alto inline (`baseFret > 1`):** mostrato **accanto al nome accordo** (es. **`Bm 2f`**) anziché in una colonna vuota a sinistra della tastiera → fa risparmiare ~`19 px` di larghezza!<br>• **Fino a `6` accordi unici:** tutti visibili insieme **senza frecce**.<br>• **Da `7+` accordi unici:** compaiono automaticamente le frecce **`▲` / `▼`** (`74×24 px`), mantenendo **`6` schemi per pagina** grazie alla piena altezza `800 px`.<br>• **Tap sul singolo schema:** passa alla diteggiatura alternativa successiva (ciclo **max 4 varianti** `1→2→3→4→1`, salvato per singola canzone). **Nessun pallino o numero sotto il diagramma.**<br>• **Nota hardware `SSD2677`:** disegnare i simboli `×` e `○` leggermente spessi (`≥ 1,2–1,4 px`) per massima nitidezza a 1-bit senza frontlight.<br>3. **Basso (`y: 742..788 px`):** pulsante **rotellina `⚙`** (`74×46 px`) che apre `IMPOSTAZIONI` per la canzone corrente (**`12 px` di respiro dal bordo inferiore**). |
 
 ### 3.3 Schermata 3 — `IMPOSTAZIONI SONG`
 Schermata pulita 1-bit con tutte le impostazioni **legate alla sola canzone aperta**:
@@ -94,13 +93,13 @@ Schermata pulita 1-bit con tutte le impostazioni **legate alla sola canzone aper
 3. **`Font`:** 4 pulsanti riquadrati affiancati (`SERIF`, `SANS`, `THIN`, `SEMPL.`).
    - Quello attivo è **evidenziato con fondo scuro / tratteggio 1-bit + bordo `3 px`**.
 4. **Riquadro `Preview testo`:**
-   - **Larghezza utile esatta = `376 px`** (identica alla colonna testo reale di `SONG`, box `400 px` con bordo `2 px` e padding `10 px`), altezza fissa `136 px` che mostra **solo righe intere** (`Math.floor(116 / lineH)`) senza mai tagliare una riga a metà.
+   - **Larghezza utile esatta = `376 px`** (identica alla colonna testo reale di `SONG`, box `400 px` con bordo `2 px` e padding `10 px`), altezza fissa **`164 px`** che mostra **solo righe intere** (`Math.floor(144 / lineH)`) senza mai tagliare una riga a metà.
 5. **`Tonalità` (Semitoni):** controlli **`[ — ]`**  **`0`**  **`[ + ]`** (range `-6 ... +6` semitoni rispetto alla tonalità originale).
    - Tap sul numero **`0`** riporta istantaneamente la tonalità all'originale (`0`).
    - Micro-etichetta di supporto accanto: es. `Orig: Em → F#m` (e `Capo 2` se definito nel file canzone).
 6. **Riquadro `Preview sequenza accordi`:**
-   - Stessa larghezza utile **`376 px`**, mostra le sezioni uniche della canzone corrente **trasposte live** e disegnate con il font, la dimensione e l'interlinea proporzionata attuali.
-7. **Pulsante di chiusura `✓ FATTO`:** posizionato nella fascia bassa sopra il margine di sicurezza `62 px` dello swipe Home (salva le modifiche e torna a `SONG`; anche lo swipe globale SX→DX applica e ritorna).
+   - Stessa larghezza utile **`376 px`**, altezza massima **`174 px`**, mostra le sezioni uniche della canzone corrente **trasposte live** e disegnate con il font, la dimensione e l'interlinea proporzionata attuali.
+7. **Pulsante di chiusura `✓ FATTO`:** in basso con **`14 px` di respiro dal bordo inferiore** (salva le modifiche e torna a `SONG`; anche lo swipe globale SX→DX applica e ritorna).
 
 ---
 
