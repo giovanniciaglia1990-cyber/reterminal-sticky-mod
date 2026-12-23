@@ -1213,15 +1213,21 @@
       { id: 'stirella', category: 'elegante', label: 'Stirella a vapore', qty: { type: 'fixed', value: 1 }, bulkyCarryOn: true, rule: { workEvent: true } },
 
       // Beauty & Salute (sottolista espandibile)
-      { id: 'medicine', category: 'beauty', label: 'Medicine / farmaci abituali', qty: { type: 'fixed', value: 1 }, rule: { always: true } },
+      { id: 'ryaltris', category: 'beauty', label: 'Ryaltris', qty: { type: 'fixed', value: 1 }, rule: { always: true } },
       { id: 'olio_capelli', category: 'beauty', label: 'Olio capelli', qty: { type: 'fixed', value: 1 }, rule: { always: true } },
-      { id: 'spazzolino', category: 'beauty', label: 'Spazzolino + dentifricio', qty: { type: 'fixed', value: 1 }, rule: { always: true } },
       { id: 'deodorante', category: 'beauty', label: 'Deodorante', qty: { type: 'fixed', value: 1 }, rule: { always: true } },
-      { id: 'rasoio', category: 'beauty', label: 'Rasoio / regolabarba', qty: { type: 'fixed', value: 1 }, rule: { always: true } },
-      { id: 'tagliaunghie', category: 'beauty', label: 'Tagliaunghie', qty: { type: 'fixed', value: 1 }, rule: { always: true } },
+      { id: 'deodorante_crema', category: 'beauty', label: 'Deodorante crema', qty: { type: 'fixed', value: 1 }, rule: { always: true } },
+      { id: 'spazzolino', category: 'beauty', label: 'Spazzolino e dentifricio', qty: { type: 'fixed', value: 1 }, rule: { always: true } },
       { id: 'antidolorifico', category: 'beauty', label: 'Antidolorifico', qty: { type: 'fixed', value: 1 }, rule: { always: true } },
-      { id: 'cerotti', category: 'beauty', label: 'Cerotti', qty: { type: 'fixed', value: 1 }, rule: { always: true } },
-      { id: 'fazzoletti', category: 'beauty', label: 'Fazzoletti', qty: { type: 'fixed', value: 1 }, rule: { always: true } },
+      { id: 'antistaminico', category: 'beauty', label: 'Antistaminico', qty: { type: 'fixed', value: 1 }, rule: { always: true } },
+      { id: 'tachipirina', category: 'beauty', label: 'Tachipirina', qty: { type: 'fixed', value: 1 }, rule: { always: true } },
+      { id: 'diprosalic', category: 'beauty', label: 'Diprosalic', qty: { type: 'fixed', value: 1 }, rule: { always: true } },
+      { id: 'spasmomen', category: 'beauty', label: 'Spasmomen', qty: { type: 'fixed', value: 1 }, rule: { always: true } },
+      { id: 'levopraid', category: 'beauty', label: 'Levopraid', qty: { type: 'fixed', value: 1 }, rule: { always: true } },
+      { id: 'imodium', category: 'beauty', label: 'Imodium', qty: { type: 'fixed', value: 1 }, rule: { always: true } },
+      { id: 'maalox', category: 'beauty', label: 'Maalox', qty: { type: 'fixed', value: 1 }, rule: { always: true } },
+      { id: 'rasoio', category: 'beauty', label: 'Rasoio', qty: { type: 'fixed', value: 1 }, rule: { placeIn: ['verona', 'reggio'], daysGte: 8 } },
+      { id: 'tagliaunghie', category: 'beauty', label: 'Tagliaunghie', qty: { type: 'fixed', value: 1 }, rule: { placeIn: ['verona', 'reggio'], daysGte: 8 } },
       { id: 'crema_solare', category: 'beauty', label: 'Crema solare', qty: { type: 'fixed', value: 1 }, rule: { sunscreenRule: true } },
       { id: 'sacchetto_liquidi', category: 'beauty', label: 'Sacchetto zip liquidi ≤100 ml', qty: { type: 'fixed', value: 1 }, rule: { transportIn: ['aereo_mano'] } },
 
@@ -2379,7 +2385,7 @@
       lines.push(`ESCLUSE: ${computed.excluded.length} voci`);
       lines.push('--- FORMULE CHIAVE ---');
       for (const it of computed.included) {
-        if (['calze', 'mutande', 'canottiera', 'canottiera_lana', 'pantaloni', 'maglie_tshirt', 'camicie_ml', 'felpa', 'scarpe_normali', 'tuta_casa', 'costumi', 'scarpe_sportive', 'camicia_elegante', 'caricatore_multiplo', 'caricatore_singolo', 'cuscino_reflusso', 'cuscino_collo', 'mascherina', 'stirella', 'sacchetto_liquidi'].includes(it.id)) {
+        if (['calze', 'mutande', 'canottiera', 'canottiera_lana', 'pantaloni', 'maglie_tshirt', 'camicie_ml', 'felpa', 'scarpe_normali', 'tuta_casa', 'costumi', 'scarpe_sportive', 'camicia_elegante', 'rasoio', 'tagliaunghie', 'caricatore_multiplo', 'caricatore_singolo', 'cuscino_reflusso', 'cuscino_collo', 'mascherina', 'stirella', 'sacchetto_liquidi'].includes(it.id)) {
           const q = it.qtyInfo.qty === null ? 'manuale' : `×${it.qtyInfo.qty}`;
           lines.push(`• ${it.label}: ${q} [${it.qtyInfo.formula}] (${it.reason})`);
         }
