@@ -231,28 +231,28 @@
 
     .s1-body {
       flex: 1;
-      padding: 8px 12px 6px;
+      padding: 12px 12px 12px;
       display: flex;
       flex-direction: column;
       justify-content: space-between;
-      gap: 6px;
+      gap: 9px;
       overflow: hidden;
     }
 
     .grp {
       border: 2px solid var(--black);
       border-radius: 6px;
-      padding: 6px 9px 7px;
+      padding: 8px 10px 9px;
       background: var(--white);
       display: flex;
       flex-direction: column;
-      gap: 5px;
+      gap: 7px;
     }
     .grp-label {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      font-size: 12px;
+      font-size: 12.5px;
       font-weight: 800;
       text-transform: uppercase;
       letter-spacing: 0.07em;
@@ -273,12 +273,12 @@
       align-items: center;
       justify-content: center;
       gap: 12px;
-      height: 44px;
+      height: 48px;
     }
     .num-row + .num-row {
       border-top: 1px dotted var(--black);
-      padding-top: 6px;
-      height: 48px;
+      padding-top: 8px;
+      height: 54px;
     }
     .stepper {
       display: inline-flex;
@@ -286,16 +286,16 @@
       border: 2px solid var(--black);
       border-radius: 5px;
       overflow: hidden;
-      height: 42px;
+      height: 46px;
       flex-shrink: 0;
     }
     .stepper button {
-      width: 52px;
+      width: 56px;
       height: 100%;
       border: none;
       background: var(--white);
       color: var(--black);
-      font-size: 24px;
+      font-size: 26px;
       font-weight: 800;
       line-height: 1;
       cursor: pointer;
@@ -309,21 +309,21 @@
       color: var(--white);
     }
     .stepper .val {
-      min-width: 68px;
+      min-width: 74px;
       height: 100%;
       display: flex;
       align-items: center;
       justify-content: center;
-      font-size: 22px;
+      font-size: 24px;
       font-weight: 800;
       border-left: 1.5px solid var(--black);
       border-right: 1.5px solid var(--black);
       background: var(--gray-bg);
       padding: 0 4px;
     }
-    .stepper.compact { height: 40px; }
-    .stepper.compact button { width: 40px; font-size: 21px; }
-    .stepper.compact .val { min-width: 50px; font-size: 18px; }
+    .stepper.compact { height: 44px; }
+    .stepper.compact button { width: 42px; font-size: 22px; }
+    .stepper.compact .val { min-width: 52px; font-size: 18px; }
 
     .temp-pair {
       width: 100%;
@@ -338,7 +338,7 @@
       gap: 6px;
     }
     .temp-tag {
-      font-size: 12.5px;
+      font-size: 13px;
       font-weight: 800;
       text-transform: uppercase;
       letter-spacing: 0.03em;
@@ -348,21 +348,20 @@
     /* Pill / Toggle 1-bit */
     .pill-row {
       display: grid;
-      gap: 6px;
+      gap: 7px;
     }
     .pill-row.cols-3 { grid-template-columns: repeat(3, 1fr); }
     .pill-row.cols-4 { grid-template-columns: repeat(4, 1fr); }
     .pill-row.cols-2 { grid-template-columns: repeat(2, 1fr); }
-    .span-2 { grid-column: 1 / -1; }
 
     .pill {
-      height: 44px;
+      height: 49px;
       border: 2px solid var(--black);
       border-radius: 5px;
       background: var(--white);
       color: var(--black);
       font-family: inherit;
-      font-size: 15px;
+      font-size: 15.5px;
       font-weight: 700;
       cursor: pointer;
       display: flex;
@@ -374,8 +373,8 @@
       line-height: 1.08;
     }
     .pill.sm {
-      font-size: 13.5px;
-      height: 43px;
+      font-size: 14px;
+      height: 48px;
       padding: 0 4px;
     }
     .pill.active {
@@ -397,13 +396,13 @@
     /* Pulsante porta primario */
     .door-btn {
       width: 100%;
-      height: 60px;
+      height: 66px;
       border: 3px solid var(--black);
       border-radius: 7px;
       background: var(--black);
       color: var(--white);
       font-family: inherit;
-      font-size: 19px;
+      font-size: 20px;
       font-weight: 800;
       letter-spacing: 0.02em;
       cursor: pointer;
@@ -1177,30 +1176,29 @@
       { id: 'portafoglio', category: 'doc', label: 'Portafoglio', qty: { type: 'fixed', value: 1 }, rule: { always: true } },
       { id: 'chiavi_milano', category: 'doc', label: 'Chiavi casa Milano', qty: { type: 'fixed', value: 1 }, rule: { always: true } },
       { id: 'chiavi_verona', category: 'doc', label: 'Chiavi casa Verona', qty: { type: 'fixed', value: 1 }, rule: { placeIn: ['verona'] } },
-      { id: 'occhiali', category: 'doc', label: 'Occhiali da vista / sole', qty: { type: 'fixed', value: 1 }, rule: { always: true } },
-      { id: 'borraccia', category: 'doc', label: 'Borraccia', qty: { type: 'fixed', value: 1 }, rule: { always: true } },
-      { id: 'tappi_mascherina', category: 'doc', label: 'Tappi orecchie / mascherina', qty: { type: 'fixed', value: 1 }, rule: { always: true } },
+      { id: 'occhiali_sole', category: 'doc', label: 'Occhiali da sole', qty: { type: 'fixed', value: 1 }, rule: { always: true } },
 
       // Abbigliamento
-      { id: 'calze', category: 'abbigliamento', label: 'Calze', qty: { type: 'days_plus', value: 2, washerCap: 8 }, rule: { always: true } },
-      { id: 'mutande', category: 'abbigliamento', label: 'Mutande', qty: { type: 'days_plus', value: 2, washerCap: 8 }, rule: { always: true } },
-      { id: 'canottiera', category: 'abbigliamento', label: 'Canottiera', qty: { type: 'days_plus', value: 2, washerCap: 8 }, rule: { tMaxBetween: [15, 25] } },
-      { id: 'canottiera_lana', category: 'abbigliamento', label: 'Canottiera di lana', qty: { type: 'days_plus', value: 2, washerCap: 8 }, rule: { tMaxLt: 15 } },
+      { id: 'calze', category: 'abbigliamento', label: 'Calze', qty: { type: 'days_plus', value: 2, washerCap: 9 }, rule: { always: true } },
+      { id: 'mutande', category: 'abbigliamento', label: 'Mutande', qty: { type: 'days_plus', value: 2, washerCap: 9 }, rule: { always: true } },
+      { id: 'canottiera', category: 'abbigliamento', label: 'Canottiera', qty: { type: 'days_plus', value: 2, washerCap: 9 }, rule: { tMaxBetween: [15, 25] } },
+      { id: 'canottiera_lana', category: 'abbigliamento', label: 'Canottiera di lana', qty: { type: 'days_div', divisor: 7 }, rule: { tMaxLt: 15 } },
       { id: 'pantaloni', category: 'abbigliamento', label: 'Pantaloni / jeans', qty: { type: 'days_div', divisor: 3, max: 3 }, rule: { always: true } },
-      { id: 'maglie_tshirt', category: 'abbigliamento', label: 'Maglie / t-shirt', qty: { type: 'days_mul', factor: 1.5, washerCap: 8 }, rule: { tMaxGt: 20 } },
-      { id: 'camicie_ml', category: 'abbigliamento', label: 'Camicie manica lunga', qty: { type: 'days_mul', factor: 1.3, washerCap: 8 }, rule: { tMaxLte: 20 } },
+      { id: 'maglie_tshirt', category: 'abbigliamento', label: 'Maglie / t-shirt', qty: { type: 'days_mul', factor: 1.5, washerCap: 9 }, rule: { tMaxGt: 20 } },
+      { id: 'camicie_ml', category: 'abbigliamento', label: 'Camicie manica lunga', qty: { type: 'days_mul', factor: 1.3, washerCap: 9 }, rule: { tMaxLte: 20 } },
       { id: 'felpa', category: 'abbigliamento', label: 'Felpa / maglione', qty: { type: 'days_div', divisor: 2.5, max: 4 }, rule: { tMinLt: 20 } },
       { id: 'piumino', category: 'abbigliamento', label: 'Piumino', qty: { type: 'fixed', value: 1 }, rule: { tMaxLt: 15 } },
       { id: 'giacca_guscio', category: 'abbigliamento', label: 'Giacca leggera / guscio', qty: { type: 'fixed', value: 1 }, rule: { jacketRule: true } },
       { id: 'ombrello', category: 'abbigliamento', label: 'Ombrello pieghevole', qty: { type: 'fixed', value: 1 }, rule: { rain: true } },
       { id: 'pigiama', category: 'abbigliamento', label: 'Pigiama', qty: { type: 'fixed', value: 1 }, rule: { always: true } },
+      { id: 'tuta_casa', category: 'abbigliamento', label: 'Tuta da casa', qty: { type: 'fixed', value: 1 }, rule: { placeIn: ['verona'] } },
       { id: 'cappello', category: 'abbigliamento', label: 'Cappello', qty: { type: 'fixed', value: 1 }, rule: { hatRule: true } },
       { id: 'guanti', category: 'abbigliamento', label: 'Guanti', qty: { type: 'fixed', value: 1 }, rule: { tMinLte: 10 } },
       { id: 'ciabatte', category: 'abbigliamento', label: 'Ciabatte casa / doccia', qty: { type: 'fixed', value: 1 }, rule: { slippersRule: true } },
-      { id: 'scarpe_normali', category: 'abbigliamento', label: 'Scarpe normali', qty: { type: 'fixed', value: 1 }, rule: { always: true } },
+      { id: 'scarpe_normali', category: 'abbigliamento', label: 'Scarpe normali', qty: { type: 'days_div', divisor: 4, max: 3 }, rule: { always: true } },
       { id: 'scarpe_pioggia', category: 'abbigliamento', label: 'Scarpe pioggia', qty: { type: 'fixed', value: 1 }, rule: { rain: true } },
-      { id: 'scarpe_sportive', category: 'abbigliamento', label: 'Scarpe comode / sportive', qty: { type: 'fixed', value: 1 }, rule: { beachSport: true } },
-      { id: 'costumi', category: 'abbigliamento', label: 'Costumi', qty: { type: 'swimsuit' }, rule: { beachSport: true } },
+      { id: 'scarpe_sportive', category: 'abbigliamento', label: 'Scarpe da sport', qty: { type: 'fixed', value: 1 }, rule: { sport: true } },
+      { id: 'costumi', category: 'abbigliamento', label: 'Costumi', qty: { type: 'swimsuit' }, rule: { beach: true } },
       { id: 'asciugamano', category: 'abbigliamento', label: 'Asciugamano / telo', qty: { type: 'fixed', value: 1 }, rule: { placeIn: ['altro'] } },
       { id: 'sacchetto_biancheria', category: 'abbigliamento', label: 'Sacchetto biancheria sporca', qty: { type: 'fixed', value: 1 }, rule: { always: true } },
       { id: 'sacca_scarpe', category: 'abbigliamento', label: 'Sacca scarpe', qty: { type: 'fixed', value: 1 }, rule: { always: true } },
@@ -1229,7 +1227,8 @@
 
       // Salute / Comfort
       { id: 'cuscino_reflusso', category: 'comfort', label: 'Cuscino per il reflusso', qty: { type: 'fixed', value: 1 }, bulkyCarryOn: true, rule: { placeIn: ['verona', 'reggio'], daysGte: 5 } },
-      { id: 'cuscino_collo', category: 'comfort', label: 'Cuscino da collo', qty: { type: 'fixed', value: 1 }, rule: { always: true } },
+      { id: 'cuscino_collo', category: 'comfort', label: 'Cuscino da collo', qty: { type: 'fixed', value: 1 }, rule: { flightOrAutoReggio: true } },
+      { id: 'mascherina', category: 'comfort', label: 'Mascherina occhi / sonno', qty: { type: 'fixed', value: 1 }, rule: { flightOrAutoReggio: true } },
 
       // Tech & Foto/Video
       { id: 'caricatore_multiplo', category: 'tech', label: 'Caricabatterie multiplo', qty: { type: 'fixed', value: 1 }, rule: { multiCharger: true } },
@@ -1279,7 +1278,8 @@
         washerOverride: false,
         workEvent: false,
         workPc: false,
-        beachSport: false,
+        beach: false,
+        sport: false,
         weather: { sun: true, rain: false, windCold: false },
         abroad: false
       };
@@ -1305,17 +1305,22 @@
         const raw = localStorage.getItem(STORAGE_KEY);
         if (!raw) return defaultState();
         const parsed = JSON.parse(raw);
+        const pv = parsed.vars || {};
+        const mergedVars = {
+          ...defaultVars(),
+          ...pv,
+          beach: pv.beach !== undefined ? Boolean(pv.beach) : Boolean(pv.beachSport),
+          sport: pv.sport !== undefined ? Boolean(pv.sport) : false,
+          weather: {
+            ...defaultVars().weather,
+            ...(pv.weather || {})
+          }
+        };
+        delete mergedVars.beachSport;
         return {
           ...defaultState(),
           ...parsed,
-          vars: {
-            ...defaultVars(),
-            ...(parsed.vars || {}),
-            weather: {
-              ...defaultVars().weather,
-              ...((parsed.vars && parsed.vars.weather) || {})
-            }
-          }
+          vars: mergedVars
         };
       } catch {
         return defaultState();
@@ -1434,7 +1439,15 @@
       if (r.abroad) return v.abroad ? { ok: true, reason: 'Estero = Sì' } : { ok: false, reason: 'Solo estero' };
       if (r.workEvent) return v.workEvent ? { ok: true, reason: 'Evento lavoro = Sì' } : { ok: false, reason: 'No evento lavoro' };
       if (r.workPc) return v.workPc ? { ok: true, reason: 'Lavoro PC = Sì' } : { ok: false, reason: 'No lavoro PC' };
-      if (r.beachSport) return v.beachSport ? { ok: true, reason: 'Mare/Sport = Sì' } : { ok: false, reason: 'No mare/sport' };
+      if (r.beach) return v.beach ? { ok: true, reason: 'Mare/Piscina = Sì' } : { ok: false, reason: 'No mare/piscina' };
+      if (r.sport) return v.sport ? { ok: true, reason: 'Sport = Sì' } : { ok: false, reason: 'No sport' };
+      if (r.flightOrAutoReggio) {
+        const isFlight = v.transport === 'aereo_mano' || v.transport === 'aereo_stiva';
+        const isAutoReggio = v.transport === 'auto' && v.place === 'reggio';
+        if (isFlight) return { ok: true, reason: `Mezzo: ${TRANSPORT_LABELS[v.transport]}` };
+        if (isAutoReggio) return { ok: true, reason: 'Auto verso Reggio Cal.' };
+        return { ok: false, reason: 'Solo aereo o auto→Reggio' };
+      }
       if (r.rain) return v.weather.rain ? { ok: true, reason: 'Meteo: Pioggia' } : { ok: false, reason: 'No pioggia' };
       if (r.tMaxGt !== undefined) return v.tMax > r.tMaxGt ? { ok: true, reason: `T max > ${r.tMaxGt}°` } : { ok: false, reason: `T max ≤ ${r.tMaxGt}°` };
       if (r.tMaxLte !== undefined) return v.tMax <= r.tMaxLte ? { ok: true, reason: `T max ≤ ${r.tMaxLte}°` } : { ok: false, reason: `T max > ${r.tMaxLte}°` };
@@ -1483,7 +1496,7 @@
         return { ok: false, reason: `${PLACE_META[v.place].label} inverno` };
       }
       if (r.sunscreenRule) {
-        if (v.beachSport) return { ok: true, reason: 'Mare/Sport = Sì' };
+        if (v.beach) return { ok: true, reason: 'Mare/Piscina = Sì' };
         if (v.weather.sun && v.tMax >= 25) return { ok: true, reason: 'Sole + T max ≥ 25°' };
         if (v.place === 'reggio' && v.tMax >= 25) return { ok: true, reason: 'Reggio Cal. estate' };
         return { ok: false, reason: 'No mare né caldo sole' };
@@ -1862,19 +1875,19 @@
         state.vars = {
           days: 3, tMin: 20, tMax: 30, place: 'verona', transport: 'treno',
           washer: true, washerOverride: false, workEvent: false, workPc: false,
-          beachSport: false, weather: { sun: true, rain: false, windCold: false }, abroad: false
+          beach: false, sport: false, weather: { sun: true, rain: false, windCold: false }, abroad: false
         };
       } else if (name === 'reggio_est') {
         state.vars = {
           days: 7, tMin: 25, tMax: 35, place: 'reggio', transport: 'aereo_mano',
           washer: true, washerOverride: false, workEvent: false, workPc: false,
-          beachSport: true, weather: { sun: true, rain: false, windCold: false }, abroad: false
+          beach: true, sport: false, weather: { sun: true, rain: false, windCold: false }, abroad: false
         };
       } else if (name === 'lavoro_inv') {
         state.vars = {
           days: 2, tMin: 0, tMax: 10, place: 'altro', transport: 'treno',
           washer: false, washerOverride: false, workEvent: true, workPc: true,
-          beachSport: false, weather: { sun: false, rain: true, windCold: true }, abroad: true
+          beach: false, sport: false, weather: { sun: false, rain: true, windCold: true }, abroad: true
         };
       } else {
         state = defaultState();
@@ -1927,9 +1940,9 @@
       const chk = new Set(state.checkedIds);
       const exitChk = new Set(state.exitCheckedIds);
       const isCarryOn = state.vars.transport === 'aereo_mano';
-      // Altezza utile esatta area lista: 800 - 60(hdr) - 48(tb) - 46(pager) - 60(home) - 8(pad) = 578 px
-      // Con avviso Aereo mano (-28 px): 550 px
-      const maxH = isCarryOn ? 548 : 576;
+      // Altezza utile esatta area lista: 800 - 60(hdr) - 48(tb) - 46(pager) - 8(pad) = 638 px
+      // Con avviso Aereo mano (-28 px): 610 px
+      const maxH = isCarryOn ? 608 : 636;
 
       const entries = [];
 
@@ -2123,8 +2136,11 @@
                 <button class="pill ${v.workPc ? 'active' : ''}" onclick="toggleFlag('workPc')">
                   Lavoro al PC: ${v.workPc ? 'Sì' : 'No'}
                 </button>
-                <button class="pill span-2 ${v.beachSport ? 'active' : ''}" onclick="toggleFlag('beachSport')">
-                  Mare / Piscina / Sport: ${v.beachSport ? 'Sì' : 'No'}
+                <button class="pill ${v.beach ? 'active' : ''}" onclick="toggleFlag('beach')">
+                  Mare / Piscina: ${v.beach ? 'Sì' : 'No'}
+                </button>
+                <button class="pill ${v.sport ? 'active' : ''}" onclick="toggleFlag('sport')">
+                  Sport: ${v.sport ? 'Sì' : 'No'}
                 </button>
               </div>
             </div>
@@ -2147,11 +2163,6 @@
               <span>Apri Checklist (${counts.total} voci) ›</span>
               ${doorSub ? `<small>${doorSub}</small>` : ''}
             </button>
-          </div>
-
-          <div class="home-safe">
-            <div class="home-bar"></div>
-            <span>Swipe ↑ Home</span>
           </div>
         </div>
       `;
@@ -2280,11 +2291,6 @@
             <span class="pg-info">${state.page + 1} / ${pages.length}</span>
             <button class="pg-btn" ${state.page >= pages.length - 1 ? 'disabled' : ''} onclick="changePage(1, ${pages.length})">Succ. ►</button>
           </div>
-
-          <div class="home-safe">
-            <div class="home-bar"></div>
-            <span>Swipe ↑ Home</span>
-          </div>
         </div>
       `;
     }
@@ -2373,7 +2379,7 @@
       lines.push(`ESCLUSE: ${computed.excluded.length} voci`);
       lines.push('--- FORMULE CHIAVE ---');
       for (const it of computed.included) {
-        if (['calze', 'mutande', 'canottiera', 'canottiera_lana', 'pantaloni', 'maglie_tshirt', 'camicie_ml', 'felpa', 'costumi', 'camicia_elegante', 'caricatore_multiplo', 'caricatore_singolo', 'cuscino_reflusso', 'stirella', 'sacchetto_liquidi'].includes(it.id)) {
+        if (['calze', 'mutande', 'canottiera', 'canottiera_lana', 'pantaloni', 'maglie_tshirt', 'camicie_ml', 'felpa', 'scarpe_normali', 'tuta_casa', 'costumi', 'scarpe_sportive', 'camicia_elegante', 'caricatore_multiplo', 'caricatore_singolo', 'cuscino_reflusso', 'cuscino_collo', 'mascherina', 'stirella', 'sacchetto_liquidi'].includes(it.id)) {
           const q = it.qtyInfo.qty === null ? 'manuale' : `×${it.qtyInfo.qty}`;
           lines.push(`• ${it.label}: ${q} [${it.qtyInfo.formula}] (${it.reason})`);
         }
