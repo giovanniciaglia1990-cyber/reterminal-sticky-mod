@@ -43,9 +43,10 @@ class SudokuActivity final : public Activity {
   void recordResult();
   void loadState();
   void loadLegacyState();
-  void saveState();
+  void saveState(bool markDirty = true);
   bool serializeStateJson(std::string& outJson) const;
-  bool applyStateJson(const std::string& jsonStr, bool isRemoteMerge);
+  bool applyStateJson(const std::string& jsonStr, bool isRemoteMerge, bool applyGameSlots = true,
+                      bool* outRecordsChanged = nullptr, bool* outLocalHasExtra = nullptr);
   void syncWithCloud();
   void tickClock();
   void requestFastOrFull(bool forceFull = false);
@@ -70,6 +71,9 @@ class SudokuActivity final : public Activity {
   sudoku_sticky::DigitFont digitFont = sudoku_sticky::DigitFont::Sans;
   sudoku_sticky::InputState inputState{};
   uint64_t updatedAt = 0;
+  uint64_t lastSyncedRemoteTs = 0;
+  bool localDirty = false;
+  bool sessionBoardTouched = false;
 
   bool generating = false;
   bool generateDeferred = false;

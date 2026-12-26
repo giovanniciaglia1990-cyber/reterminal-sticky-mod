@@ -146,6 +146,7 @@ void SudokuActivity::onEnter() {
   toybox::ensureFonts(renderer);
   screen = sk::Screen::Menu;
   inputState = ss::InputState{};
+  sessionBoardTouched = false;
   lastTickMs = millis();
   lastDisplayedSec = 0xFFFFFFFFu;
   rng = static_cast<uint32_t>(millis()) * 2654435761u + 1u;
@@ -161,7 +162,9 @@ void SudokuActivity::onEnter() {
 void SudokuActivity::onExit() {
   tickClock();
   cancelCarve();
-  saveState();
+  if (sessionBoardTouched || localDirty) {
+    saveState(sessionBoardTouched);
+  }
   Activity::onExit();
 }
 
@@ -230,10 +233,14 @@ void SudokuActivity::tickClock() {
   const unsigned long since = now - lastTickMs;
   lastTickMs = now;
   if (screen != sk::Screen::Board || generating || curGame().solvedFlag != 0 || !curHasGame()) return;
+  const uint32_t prevSec = curGame().elapsedMs / 1000u;
   curGame().elapsedMs += static_cast<uint32_t>(since);
+  const uint32_t sec = curGame().elapsedMs / 1000u;
+  if (sec != prevSec) {
+    sessionBoardTouched = true;
+  }
 
   if (inputState.showClock) {
-    const uint32_t sec = curGame().elapsedMs / 1000u;
     if (sec != lastDisplayedSec) {
       lastDisplayedSec = sec;
       requestFastOrFull(false);
@@ -299,60 +306,114 @@ bool SudokuActivity::serializeStateJson(std::string& outJson) const {
 
   doc["digit_font"] = static_cast<int>(digitFont);
   doc["menu_diff"] = ss::diffSyncKey(menuDiff);
+  doc["local_dirty"] = localDirty;
+  doc["last_synced_remote_ts"] = lastSyncedRemoteTs;
 
   outJson.clear();
   serializeJson(doc, outJson);
   return !outJson.empty();
 }
 
-bool SudokuActivity::applyStateJson(const std::string& jsonStr, const bool isRemoteMerge) {
+bool SudokuActivity::applyStateJson(const std::string& jsonStr, const bool isRemoteMerge, const bool applyGameSlots,
+                                    bool* outRecordsChanged, bool* outLocalHasExtra) {
+  if (outRecordsChanged) *outRecordsChanged = false;
+  if (outLocalHasExtra) *outLocalHasExtra = false;
+
   JsonDocument doc;
   if (deserializeJson(doc, jsonStr) != DeserializationError::Ok) return false;
 
   const uint64_t remoteUpdated = doc["updated_at"] | static_cast<uint64_t>(0);
-  if (remoteUpdated > 0) updatedAt = remoteUpdated;
+  if (!isRemoteMerge) {
+    if (remoteUpdated > 0) updatedAt = remoteUpdated;
+    localDirty = doc["local_dirty"] | false;
+    lastSyncedRemoteTs = doc["last_synced_remote_ts"] | static_cast<uint64_t>(0);
+  } else if (applyGameSlots && remoteUpdated > updatedAt) {
+    updatedAt = remoteUpdated;
+  }
 
-  // 1. Best times, solved counts e storico (merge conservativo sui record).
+  // 1. Best times, solved counts e storico.
   const JsonObjectConst bestObj = doc["best_times"].as<JsonObjectConst>();
   const JsonObjectConst solvedObj = doc["solved_counts"].as<JsonObjectConst>();
   const JsonObjectConst histObj = doc["history"].as<JsonObjectConst>();
 
-  for (int i = 0; i < ss::kDiffCount; ++i) {
-    const ss::Diff d = static_cast<ss::Diff>(i);
-    const char* key = ss::diffSyncKey(d);
+  if (isRemoteMerge) {
+    // Heap allocation per non pesare sullo stack FreeRTOS.
+    struct RemoteHistBuf {
+      uint32_t hist[ss::kDiffCount][ss::kMaxSavedTimes] = {};
+      uint16_t histCount[ss::kDiffCount] = {};
+      uint32_t bestSec[ss::kDiffCount] = {};
+      uint16_t solved[ss::kDiffCount] = {};
+    };
+    auto rbuf = makeUniqueNoThrow<RemoteHistBuf>();
+    if (!rbuf) return false;
 
-    if (!bestObj.isNull()) {
-      uint32_t bSec = bestObj[key] | 0u;
-      if (bSec == 0 && i == 0) bSec = bestObj["easy"] | 0u;
-      if (bSec == 0 && i == 1) bSec = bestObj["medium"] | 0u;
-      if (bSec > 0) {
-        const uint32_t bMs = bSec * 1000u;
-        if (!isRemoteMerge || records.bestMs[i] == 0 || bMs < records.bestMs[i]) {
-          records.bestMs[i] = bMs;
+    for (int i = 0; i < ss::kDiffCount; ++i) {
+      const ss::Diff d = static_cast<ss::Diff>(i);
+      const char* key = ss::diffSyncKey(d);
+      if (!bestObj.isNull()) {
+        uint32_t bSec = bestObj[key] | 0u;
+        if (bSec == 0 && i == 0) bSec = bestObj["easy"] | 0u;
+        if (bSec == 0 && i == 1) bSec = bestObj["medium"] | 0u;
+        rbuf->bestSec[i] = bSec;
+      }
+      if (!solvedObj.isNull()) {
+        uint16_t s = solvedObj[key] | static_cast<uint16_t>(0);
+        if (s == 0 && i == 0) s = solvedObj["easy"] | static_cast<uint16_t>(0);
+        if (s == 0 && i == 1) s = solvedObj["medium"] | static_cast<uint16_t>(0);
+        rbuf->solved[i] = s;
+      }
+      if (!histObj.isNull()) {
+        JsonArrayConst arr = histObj[key].as<JsonArrayConst>();
+        if (arr.isNull() && i == 0) arr = histObj["easy"].as<JsonArrayConst>();
+        if (arr.isNull() && i == 1) arr = histObj["medium"].as<JsonArrayConst>();
+        if (!arr.isNull()) {
+          int cnt = 0;
+          for (JsonVariantConst v : arr) {
+            if (cnt >= ss::kMaxSavedTimes) break;
+            const uint32_t sec = v.as<uint32_t>();
+            if (sec > 0) rbuf->hist[i][cnt++] = sec;
+          }
+          rbuf->histCount[i] = static_cast<uint16_t>(cnt);
         }
       }
     }
 
-    if (!solvedObj.isNull()) {
-      const uint16_t s = solvedObj[key] | static_cast<uint16_t>(0);
-      if (!isRemoteMerge || s > records.solved[i]) {
-        records.solved[i] = s;
+    bool localExtra = false;
+    const bool recChanged =
+        ss::mergeRecordsData(records, rbuf->bestSec, rbuf->solved, rbuf->hist, rbuf->histCount, &localExtra);
+    if (outRecordsChanged) *outRecordsChanged = recChanged;
+    if (outLocalHasExtra) *outLocalHasExtra = localExtra;
+  } else {
+    for (int i = 0; i < ss::kDiffCount; ++i) {
+      const ss::Diff d = static_cast<ss::Diff>(i);
+      const char* key = ss::diffSyncKey(d);
+      if (!bestObj.isNull()) {
+        uint32_t bSec = bestObj[key] | 0u;
+        if (bSec == 0 && i == 0) bSec = bestObj["easy"] | 0u;
+        if (bSec == 0 && i == 1) bSec = bestObj["medium"] | 0u;
+        if (bSec > 0) records.bestMs[i] = bSec * 1000u;
       }
-    }
-
-    if (!histObj.isNull()) {
-      const JsonArrayConst arr = histObj[key].as<JsonArrayConst>();
-      if (!arr.isNull() && (!isRemoteMerge || arr.size() >= records.timeCount[i])) {
-        int cnt = 0;
-        for (JsonVariantConst v : arr) {
-          if (cnt >= ss::kMaxSavedTimes) break;
-          const uint32_t sec = v.as<uint32_t>();
-          if (sec > 0) records.timesSec[i][cnt++] = sec;
+      if (!solvedObj.isNull()) {
+        records.solved[i] = solvedObj[key] | static_cast<uint16_t>(0);
+      }
+      if (!histObj.isNull()) {
+        const JsonArrayConst arr = histObj[key].as<JsonArrayConst>();
+        if (!arr.isNull()) {
+          int cnt = 0;
+          for (JsonVariantConst v : arr) {
+            if (cnt >= ss::kMaxSavedTimes) break;
+            const uint32_t sec = v.as<uint32_t>();
+            if (sec > 0) records.timesSec[i][cnt++] = sec;
+          }
+          records.timeCount[i] = static_cast<uint16_t>(cnt);
+          records.timeNext[i] = static_cast<uint16_t>(cnt % ss::kMaxSavedTimes);
         }
-        records.timeCount[i] = static_cast<uint16_t>(cnt);
-        records.timeNext[i] = static_cast<uint16_t>(cnt % ss::kMaxSavedTimes);
       }
     }
+  }
+
+  if (!applyGameSlots) {
+    return true;
   }
 
   // 2. Slot indipendenti per difficolta (se presenti nel JSON esteso).
@@ -517,26 +578,32 @@ void SudokuActivity::loadState() {
   if (Storage.exists(kStateJsonPath)) {
     std::string raw;
     if (Storage.readFileToString("SUDOKU", kStateJsonPath, 32 * 1024, raw) && !raw.empty()) {
-      if (applyStateJson(raw, false)) return;
+      if (applyStateJson(raw, false, true)) return;
     }
   }
-  // Migrazione automatica trasparente dal vecchio file .sav (zero perdita record).
+  // Migrazione automatica trasparente dal vecchio file .sav (zero perdita record, senza falsare updated_at).
   loadLegacyState();
   if (ss::totalSolved(records) > 0 || curHasGame()) {
-    saveState();
+    saveState(false);
   }
 #endif
 }
 
-void SudokuActivity::saveState() {
+void SudokuActivity::saveState(const bool markDirty) {
 #if defined(ARDUINO_ARCH_ESP32) || defined(SIMULATOR)
-  updatedAt = nextUpdatedAt(updatedAt);
+  if (markDirty) {
+    updatedAt = nextUpdatedAt(updatedAt);
+    localDirty = true;
+    sessionBoardTouched = false;
+  }
   std::string json;
   if (!serializeStateJson(json)) return;
   if (!Storage.exists(kStateDir)) {
     Storage.mkdir(kStateDir);
   }
   Storage.writeFile(kStateJsonPath, String(json.c_str()));
+#else
+  (void)markDirty;
 #endif
 }
 
@@ -545,6 +612,12 @@ void SudokuActivity::syncWithCloud() {
   auto showPopup = [&](const char* msg, const unsigned long holdMs) {
     GUI.drawPopup(renderer, msg);
     if (holdMs > 0) delay(holdMs);
+  };
+  auto teardownWifi = [&](const bool startedRadio) {
+    if (!startedRadio) return;
+    WiFi.disconnect(true);
+    delay(40);
+    WiFi.mode(WIFI_OFF);
   };
 
   if (!Storage.exists(kStateDir)) Storage.mkdir(kStateDir);
@@ -580,10 +653,17 @@ void SudokuActivity::syncWithCloud() {
     auto tryConnect = [&](const std::string& ssid, const std::string& pass) -> bool {
       if (ssid.empty()) return false;
       WiFi.mode(WIFI_STA);
+      WiFi.setSleep(false);
+      WiFi.disconnect(false);
+      delay(60);
       WiFi.begin(ssid.c_str(), pass.c_str());
       startedRadio = true;
       const unsigned long startMs = millis();
-      while (WiFi.status() != WL_CONNECTED && (millis() - startMs) < 4500UL) {
+      while (WiFi.status() != WL_CONNECTED && (millis() - startMs) < 9000UL) {
+        const wl_status_t st = WiFi.status();
+        if ((millis() - startMs) > 2200UL && (st == WL_NO_SSID_AVAIL || st == WL_CONNECT_FAILED)) {
+          break;
+        }
         delay(100);
       }
       return WiFi.status() == WL_CONNECTED;
@@ -609,15 +689,13 @@ void SudokuActivity::syncWithCloud() {
   }
 
   if (!connected) {
-    if (startedRadio) {
-      WiFi.disconnect(true);
-      esp_wifi_stop();
-    }
+    teardownWifi(startedRadio);
     showPopup("Nessuna rete Wi-Fi. Attiva hotspot e riprova.", 2800);
     requestFastOrFull(true);
     return;
   }
 
+  trustedtime::startSync();
   showPopup("Sincronizzazione Sudoku...", 0);
   const std::string authHeader = std::string("Bearer ") + syncToken;
 
@@ -626,8 +704,13 @@ void SudokuActivity::syncWithCloud() {
     freeink::SecureHttpClient http;
     http.setInsecure();
 
-    bool remoteApplied = false;
     bool getOk = false;
+    bool cloudEmpty = false;
+    bool adoptedRemoteSlots = false;
+    bool recordsChangedFromRemote = false;
+    bool localHasExtraRecords = false;
+    uint64_t remoteTs = 0;
+
     if (http.begin(syncUrl)) {
       http.addHeader("Authorization", authHeader);
       const int getCode = http.GET();
@@ -638,34 +721,54 @@ void SudokuActivity::syncWithCloud() {
         getOk = true;
         JsonDocument probe;
         if (deserializeJson(probe, getBody) == DeserializationError::Ok) {
-          const uint64_t remoteTs = probe["updated_at"] | static_cast<uint64_t>(0);
-          if (remoteTs > updatedAt) {
-            if (applyStateJson(getBody, true)) {
-              std::string merged;
-              if (serializeStateJson(merged)) {
-                Storage.writeFile(kStateJsonPath, String(merged.c_str()));
-              }
-              remoteApplied = true;
-              showPopup("SYNC ok: scaricato da cloud", 1800);
-            }
+          remoteTs = probe["updated_at"] | static_cast<uint64_t>(0);
+          const char* remoteDev = probe["device_id"] | "";
+          const bool fromOtherDevice = (std::strcmp(remoteDev, "sticky") != 0);
+          // Adotta gli slot remoti se il timestamp remoto e piu recente OPPURE se
+          // arriva un aggiornamento nuovo da un altro dispositivo (es. Tolino) mentre
+          // sullo Sticky non ci sono modifiche locali pendenti (immune a fuso/orologio!).
+          adoptedRemoteSlots =
+              (remoteTs > updatedAt) || (!localDirty && fromOtherDevice && remoteTs > 0 && remoteTs != lastSyncedRemoteTs);
+
+          // Unisce SEMPRE record, best e storico in modo monotonico (mai perdere un record!).
+          applyStateJson(getBody, true, adoptedRemoteSlots, &recordsChangedFromRemote, &localHasExtraRecords);
+          if (adoptedRemoteSlots && remoteTs > 0) {
+            lastSyncedRemoteTs = remoteTs;
+          }
+          if (adoptedRemoteSlots || recordsChangedFromRemote) {
+            saveState(false);
           }
         }
       } else if (getCode == 404) {
         getOk = true;
+        cloudEmpty = true;
       } else if (getCode == 401 || getCode == 403) {
         showPopup("SYNC err: token non valido", 2200);
-        if (startedRadio) {
-          WiFi.disconnect(true);
-          esp_wifi_stop();
-        }
+        teardownWifi(startedRadio);
         requestFastOrFull(true);
         return;
       }
     }
 
-    if (!remoteApplied) {
+    const bool needPut = cloudEmpty || localDirty || localHasExtraRecords || (!adoptedRemoteSlots && updatedAt > remoteTs);
+    if (!needPut) {
+      localDirty = false;
+      sessionBoardTouched = false;
+      if (remoteTs > 0) lastSyncedRemoteTs = remoteTs;
+      saveState(false);
+      if (adoptedRemoteSlots || recordsChangedFromRemote) {
+        showPopup("SYNC ok: scaricato da cloud", 1800);
+      } else {
+        showPopup("SYNC ok: gia aggiornato", 1600);
+      }
+    } else {
+      // Garantisce updated_at >= remoteTs + 1 quando inviamo lo stato unito,
+      // cosi il Worker accetta il PUT senza rigettarlo con 409 su dati gia uniti.
+      const uint64_t candidateTs = nextUpdatedAt(updatedAt);
+      updatedAt = (remoteTs >= candidateTs) ? (remoteTs + 1) : candidateTs;
       std::string payload;
       serializeStateJson(payload);
+
       freeink::SecureHttpClient putHttp;
       putHttp.setInsecure();
       if (putHttp.begin(syncUrl)) {
@@ -676,12 +779,20 @@ void SudokuActivity::syncWithCloud() {
         putHttp.end();
 
         if (putCode >= 200 && putCode < 300) {
-          showPopup("SYNC ok: inviato al cloud", 1800);
-        } else if (putCode == 409 && !putBody.empty() && applyStateJson(putBody, true)) {
-          std::string merged;
-          if (serializeStateJson(merged)) {
-            Storage.writeFile(kStateJsonPath, String(merged.c_str()));
+          localDirty = false;
+          sessionBoardTouched = false;
+          lastSyncedRemoteTs = updatedAt;
+          saveState(false);
+          if (adoptedRemoteSlots || recordsChangedFromRemote) {
+            showPopup("SYNC ok: uniti e salvati", 1800);
+          } else {
+            showPopup("SYNC ok: inviato al cloud", 1800);
           }
+        } else if (putCode == 409 && !putBody.empty() && applyStateJson(putBody, true, true)) {
+          localDirty = false;
+          sessionBoardTouched = false;
+          lastSyncedRemoteTs = updatedAt;
+          saveState(false);
           showPopup("SYNC ok: aggiornato dal cloud", 1800);
         } else {
           char errBuf[48];
@@ -694,10 +805,7 @@ void SudokuActivity::syncWithCloud() {
     }
   }
 
-  if (startedRadio) {
-    WiFi.disconnect(true);
-    esp_wifi_stop();
-  }
+  teardownWifi(startedRadio);
   requestFastOrFull(true);
 #else
   requestFastOrFull(true);
@@ -717,14 +825,14 @@ void SudokuActivity::loop() {
   // Gesto Indietro globale letto per primo prima di qualsiasi return anticipato (host-tests/backgesture/).
   if (mappedInput.wasReleased(MappedInputManager::Button::Back)) {
     if (screen == sk::Screen::Menu) {
-      saveState();
+      if (sessionBoardTouched || localDirty) saveState(sessionBoardTouched);
       shelf::leave(renderer, mappedInput);
       return;
     }
     if (screen == sk::Screen::Board) {
       cancelCarve();
       inputState.showClock = false;
-      saveState();
+      if (sessionBoardTouched) saveState(true);
       goTo(sk::Screen::Menu, true);
       return;
     }
@@ -801,7 +909,7 @@ void SudokuActivity::loop() {
     if (sui::hitRect(sui::menuBtnRect(device), tapX, tapY)) {
       inputState.showClock = false;
       menuDiff = activeDiff;
-      saveState();
+      if (sessionBoardTouched) saveState(true);
       goTo(sk::Screen::Menu, true);
       return;
     }
@@ -882,7 +990,7 @@ void SudokuActivity::loop() {
     }
     if (sui::hitRect(sui::menuFontRect(device), tapX, tapY)) {
       digitFont = ss::clampDigitFont((static_cast<int>(digitFont) + 1) % ss::kDigitFontCount);
-      saveState();
+      saveState(false);
       requestFastOrFull(false);
       return;
     }

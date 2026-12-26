@@ -197,6 +197,121 @@ inline uint32_t averageTimeSec(const Records& rec, const Diff diff) {
   return static_cast<uint32_t>((sum + static_cast<uint64_t>(valid / 2)) / static_cast<uint64_t>(valid));
 }
 
+// Merge monotonico dei record (best, storico tempi, conteggio vinti):
+// non perde MAI un record o un tempo vinto su uno dei due dispositivi.
+// Ritorna true se almeno un campo locale e stato aggiornato.
+// Se `outLocalHasExtra` != nullptr, indica se il locale ha dati piu ricchi/veloci del remoto.
+inline bool mergeRecordsData(Records& local, const uint32_t remoteBestSec[kDiffCount],
+                             const uint16_t remoteSolved[kDiffCount],
+                             const uint32_t remoteHist[kDiffCount][kMaxSavedTimes],
+                             const uint16_t remoteHistCount[kDiffCount],
+                             bool* outLocalHasExtra = nullptr) {
+  bool localChanged = false;
+  bool localExtra = false;
+
+  for (int i = 0; i < kDiffCount; ++i) {
+    const int locCount0 = local.timeCount[i] > kMaxSavedTimes ? kMaxSavedTimes : local.timeCount[i];
+    const int remCount = remoteHistCount[i] > kMaxSavedTimes ? kMaxSavedTimes : remoteHistCount[i];
+
+    // Controlla se il locale ha best piu veloce, piu vinti o tempi assenti nel remoto.
+    if (local.bestMs[i] > 0) {
+      const uint32_t locBestSec = local.bestMs[i] < 1000u ? 1u : (local.bestMs[i] / 1000u);
+      if (remoteBestSec[i] == 0 || locBestSec < remoteBestSec[i]) localExtra = true;
+    }
+    if (local.solved[i] > remoteSolved[i]) localExtra = true;
+    for (int a = 0; a < locCount0 && !localExtra; ++a) {
+      const uint32_t v = local.timesSec[i][a];
+      if (v == 0) continue;
+      int locOcc = 0, remOcc = 0;
+      for (int k = 0; k < locCount0; ++k) {
+        if (local.timesSec[i][k] == v) ++locOcc;
+      }
+      for (int k = 0; k < remCount; ++k) {
+        if (remoteHist[i][k] == v) ++remOcc;
+      }
+      if (locOcc > remOcc) localExtra = true;
+    }
+
+    // 1. Unione multiset dei tempi da remoteHist verso local.timesSec.
+    auto appendTime = [&](const uint32_t sec) {
+      if (sec == 0) return;
+      const uint16_t slot = local.timeNext[i] % kMaxSavedTimes;
+      local.timesSec[i][slot] = sec;
+      local.timeNext[i] = static_cast<uint16_t>((slot + 1) % kMaxSavedTimes);
+      if (local.timeCount[i] < kMaxSavedTimes) ++local.timeCount[i];
+      localChanged = true;
+    };
+
+    for (int r = 0; r < remCount; ++r) {
+      const uint32_t v = remoteHist[i][r];
+      if (v == 0) continue;
+      bool seenEarlier = false;
+      for (int p = 0; p < r; ++p) {
+        if (remoteHist[i][p] == v) {
+          seenEarlier = true;
+          break;
+        }
+      }
+      if (seenEarlier) continue;
+
+      int remOcc = 0;
+      for (int k = r; k < remCount; ++k) {
+        if (remoteHist[i][k] == v) ++remOcc;
+      }
+      const int curCount = local.timeCount[i] > kMaxSavedTimes ? kMaxSavedTimes : local.timeCount[i];
+      int locOcc = 0;
+      for (int k = 0; k < curCount; ++k) {
+        if (local.timesSec[i][k] == v) ++locOcc;
+      }
+      for (int add = locOcc; add < remOcc; ++add) {
+        appendTime(v);
+      }
+    }
+
+    // 2. Miglior tempo (best_times) dal remoto, garantendo che compaia anche nello storico Top 10.
+    if (remoteBestSec[i] > 0) {
+      const uint32_t bMs = remoteBestSec[i] * 1000u;
+      if (local.bestMs[i] == 0 || bMs < local.bestMs[i]) {
+        local.bestMs[i] = bMs;
+        localChanged = true;
+      }
+      bool bestInHist = false;
+      const int curCount = local.timeCount[i] > kMaxSavedTimes ? kMaxSavedTimes : local.timeCount[i];
+      for (int k = 0; k < curCount; ++k) {
+        if (local.timesSec[i][k] == remoteBestSec[i]) {
+          bestInHist = true;
+          break;
+        }
+      }
+      if (!bestInHist) {
+        appendTime(remoteBestSec[i]);
+      }
+    }
+
+    // 3. Assicura che bestMs rifletta anche l'eventuale tempo piu veloce nello storico.
+    const int finalCount = local.timeCount[i] > kMaxSavedTimes ? kMaxSavedTimes : local.timeCount[i];
+    for (int k = 0; k < finalCount; ++k) {
+      const uint32_t s = local.timesSec[i][k];
+      if (s > 0 && (local.bestMs[i] == 0 || s * 1000u < local.bestMs[i])) {
+        local.bestMs[i] = s * 1000u;
+        localChanged = true;
+      }
+    }
+
+    // 4. Conteggio vinti >= max(local, remote, timeCount).
+    uint16_t maxSolved = local.solved[i];
+    if (remoteSolved[i] > maxSolved) maxSolved = remoteSolved[i];
+    if (local.timeCount[i] > maxSolved) maxSolved = local.timeCount[i];
+    if (maxSolved > local.solved[i]) {
+      local.solved[i] = maxSolved;
+      localChanged = true;
+    }
+  }
+
+  if (outLocalHasExtra) *outLocalHasExtra = localExtra;
+  return localChanged;
+}
+
 // Piccolo risolutore backtracking MRV per ricostruire puzzle.solution[81] quando
 // un JSON remoto (es. da Tolino) invia solo initial_grid senza solution_grid.
 inline bool solveBacktrackRec(uint8_t board[sk::kCells], uint16_t rowMask[9], uint16_t colMask[9],
