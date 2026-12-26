@@ -14,6 +14,7 @@
 //   - Pausa/Standby: onExit() salva e ferma il tempo; Menu nasconde la griglia.
 
 #include <memory>
+#include <string>
 
 #include "../../activities/Activity.h"
 #include "../ui/ToyboxScreen.h"
@@ -41,22 +42,34 @@ class SudokuActivity final : public Activity {
   void cancelCarve();
   void recordResult();
   void loadState();
+  void loadLegacyState();
   void saveState();
+  bool serializeStateJson(std::string& outJson) const;
+  bool applyStateJson(const std::string& jsonStr, bool isRemoteMerge);
+  void syncWithCloud();
   void tickClock();
   void requestFastOrFull(bool forceFull = false);
   void renderBoardDigits(const freeink::ui::DeviceContext& device) const;
   uint32_t surfaceMeaning() const override;
 
+  sudoku::Game& curGame() { return games[sudoku_sticky::diffIndex(activeDiff)]; }
+  const sudoku::Game& curGame() const { return games[sudoku_sticky::diffIndex(activeDiff)]; }
+  bool& curHasGame() { return hasGameSlot[sudoku_sticky::diffIndex(activeDiff)]; }
+  bool curHasGame() const { return hasGameSlot[sudoku_sticky::diffIndex(activeDiff)]; }
+
   sudoku::Screen screen = sudoku::Screen::Menu;
-  sudoku::Game game{};
+  sudoku::Game games[sudoku_sticky::kDiffCount] = {};
+  bool hasGameSlot[sudoku_sticky::kDiffCount] = {};
+  uint32_t gameSeeds[sudoku_sticky::kDiffCount] = {};
   sudoku_sticky::Records records{};
   sudoku::Workspace work{};
 
   sudoku_sticky::Diff activeDiff = sudoku_sticky::Diff::Hard;
   sudoku_sticky::Diff menuDiff = sudoku_sticky::Diff::Hard;
+  sudoku_sticky::Diff recordsPageDiff = sudoku_sticky::Diff::Hard;
   sudoku_sticky::DigitFont digitFont = sudoku_sticky::DigitFont::Sans;
   sudoku_sticky::InputState inputState{};
-  bool hasGame = false;
+  uint64_t updatedAt = 0;
 
   bool generating = false;
   bool generateDeferred = false;

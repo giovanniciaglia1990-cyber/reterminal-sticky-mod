@@ -112,10 +112,43 @@ inline fui::Rect menuDiffRect(const fui::DeviceContext& device, const int idx) {
   return fui::makeRect(x, static_cast<int16_t>(94 + idx * 72), w, 64);
 }
 
-inline fui::Rect menuFontRect(const fui::DeviceContext& device) {
+inline fui::Rect menuRecordsRect(const fui::DeviceContext& device) {
   const int16_t x = toybox::kMargin;
   const int16_t w = static_cast<int16_t>(device.width - 2 * toybox::kMargin);
-  return fui::makeRect(x, 488, w, 48);
+  return fui::makeRect(x, 320, w, 156);
+}
+
+inline fui::Rect menuFontRect(const fui::DeviceContext& device) {
+  const int16_t x = toybox::kMargin;
+  const int16_t totalW = static_cast<int16_t>(device.width - 2 * toybox::kMargin);
+  const int16_t syncW = 128;
+  const int16_t gap = 10;
+  return fui::makeRect(x, 488, static_cast<int16_t>(totalW - syncW - gap), 48);
+}
+
+inline fui::Rect menuSyncRect(const fui::DeviceContext& device) {
+  const int16_t syncW = 128;
+  return fui::makeRect(static_cast<int16_t>(device.width - toybox::kMargin - syncW), 488, syncW, 48);
+}
+
+// Geometria schermata Storico Record Top 10 (fissa in 480x800, sopra fascia Home y <= 688).
+inline fui::Rect recordsCloseRect(const fui::DeviceContext& device) {
+  return menuCloseRect(device);
+}
+
+inline fui::Rect recordsTabRect(const fui::DeviceContext& device, const int idx) {
+  const int16_t gap = 8;
+  const int16_t totalW = static_cast<int16_t>(device.width - 2 * toybox::kMargin);
+  const int16_t tabW = static_cast<int16_t>((totalW - 2 * gap) / 3);
+  return fui::makeRect(static_cast<int16_t>(toybox::kMargin + idx * (tabW + gap)), 72, tabW, 42);
+}
+
+inline fui::Rect recordsPrevRect(const fui::DeviceContext& device) {
+  return fui::makeRect(toybox::kMargin, 634, 140, 48);
+}
+
+inline fui::Rect recordsNextRect(const fui::DeviceContext& device) {
+  return fui::makeRect(static_cast<int16_t>(device.width - toybox::kMargin - 140), 634, 140, 48);
 }
 
 inline fui::Rect menuResumeRect(const fui::DeviceContext& device) {
@@ -496,18 +529,20 @@ struct MenuModel {
   ss::Diff menuDiff = ss::Diff::Hard;
   ss::Diff activeDiff = ss::Diff::Hard;
   ss::DigitFont digitFont = ss::DigitFont::Sans;
-  bool hasGame = false;
-  const sk::Game* game = nullptr;
+  bool hasSlot[ss::kDiffCount] = {};
+  const sk::Game* slots[ss::kDiffCount] = {};
   const ss::Records* records = nullptr;
 };
 
 inline void buildMenu(toybox::Screen& screen, const MenuModel& model) {
-  if (!model.game || !model.records) return;
-  const sk::Game& game = *model.game;
+  if (!model.records) return;
   const ss::Records& records = *model.records;
   const fui::DeviceContext& device = screen.device();
   const fui::Paint black = fui::Paint::solid(fui::Color::Black);
   const fui::Paint white = fui::Paint::solid(fui::Color::White);
+
+  const int activeIdx = ss::diffIndex(model.activeDiff);
+  const bool activeResumable = model.hasSlot[activeIdx] && model.slots[activeIdx] && model.slots[activeIdx]->solvedFlag == 0;
 
   // Header fisso nero Toybox (zero ghosting).
   screen.target().fill(fui::makeRect(0, 0, device.width, 60), black);
@@ -518,7 +553,7 @@ inline void buildMenu(toybox::Screen& screen, const MenuModel& model) {
   screen.target().text(toybox::inkCentred(fui::makeRect(toybox::kMargin, 0, 260, 60), toybox::kDisplayCut), "SUDOKU",
                        hTitle);
 
-  if (model.hasGame && game.solvedFlag == 0) {
+  if (activeResumable) {
     const fui::Rect close = menuCloseRect(device);
     fillOutline(screen, close, toybox::kHairline, true);
     fui::TextStyle xStyle;
@@ -536,10 +571,11 @@ inline void buildMenu(toybox::Screen& screen, const MenuModel& model) {
   screen.target().text(toybox::inkCentred(fui::makeRect(toybox::kMargin, 68, 260, 26), toybox::kTileCut),
                        "DIFFICOLTA", secStyle);
 
-  // 3 selettori difficolta.
+  // 3 selettori difficolta (ciascuno con slot partita indipendente).
   for (int i = 0; i < ss::kDiffCount; ++i) {
     const ss::Diff d = static_cast<ss::Diff>(i);
     const bool selected = d == model.menuDiff;
+    const bool inProgress = model.hasSlot[i] && model.slots[i] && model.slots[i]->solvedFlag == 0;
     const fui::Rect box = menuDiffRect(device, i);
     screen.target().fill(box, selected ? black : white);
     fillOutline(screen, box, toybox::kRule, false);
@@ -550,9 +586,20 @@ inline void buildMenu(toybox::Screen& screen, const MenuModel& model) {
     nameStyle.color = selected ? fui::Color::White : fui::Color::Black;
     screen.target().text(
         toybox::inkCentred(fui::makeRect(static_cast<int16_t>(box.x + 14), static_cast<int16_t>(box.y + 6),
-                                         static_cast<int16_t>(box.width - 64), 32),
+                                         static_cast<int16_t>(box.width - 150), 32),
                            toybox::kUiCut),
         ss::diffLabel(d), nameStyle);
+
+    if (inProgress) {
+      const fui::Rect tagRect = fui::makeRect(static_cast<int16_t>(box.right() - 134), static_cast<int16_t>(box.y + 10),
+                                              86, 22);
+      fillOutline(screen, tagRect, 1, selected);
+      fui::TextStyle tagStyle;
+      tagStyle.font = toybox::kTileFont;
+      tagStyle.align = fui::TextAlign::Center;
+      tagStyle.color = selected ? fui::Color::White : fui::Color::Black;
+      screen.target().text(toybox::inkCentred(tagRect, toybox::kTileCut), "IN CORSO", tagStyle);
+    }
 
     fui::TextStyle subStyle;
     subStyle.font = toybox::kTileFont;
@@ -576,13 +623,13 @@ inline void buildMenu(toybox::Screen& screen, const MenuModel& model) {
     }
   }
 
-  // Sezione Record (tabella compatta 3 righe).
+  // Sezione Record (toccabile per aprire la Top 10 per difficolta).
   screen.target().fill(fui::makeRect(toybox::kMargin, 314, static_cast<int16_t>(device.width - 2 * toybox::kMargin),
                                      toybox::kRule),
                        black);
 
-  screen.target().text(toybox::inkCentred(fui::makeRect(toybox::kMargin, 322, 200, 24), toybox::kTileCut), "RECORD",
-                       secStyle);
+  screen.target().text(toybox::inkCentred(fui::makeRect(toybox::kMargin, 322, 220, 24), toybox::kTileCut),
+                       "RECORD  TOP 10 >", secStyle);
   char totBuf[24];
   std::snprintf(totBuf, sizeof(totBuf), "TOTALE: %d", ss::totalSolved(records));
   fui::TextStyle totStyle = secStyle;
@@ -647,7 +694,7 @@ inline void buildMenu(toybox::Screen& screen, const MenuModel& model) {
   fillOutline(screen, fui::makeRect(tblX, tblY, tblW, static_cast<int16_t>(hdrH + ss::kDiffCount * rowH)),
               toybox::kRule, false);
 
-  // Selettore Font numeri (cicla tra 4 stili al tap).
+  // Riga Font numeri (sx) + SYNC cloud Sticky<->Tolino (dx).
   const fui::Rect fBtn = menuFontRect(device);
   screen.target().fill(fBtn, white);
   fillOutline(screen, fBtn, toybox::kRule, false);
@@ -656,20 +703,30 @@ inline void buildMenu(toybox::Screen& screen, const MenuModel& model) {
   flStyle.align = fui::TextAlign::Left;
   flStyle.color = fui::Color::Black;
   screen.target().text(
-      toybox::inkCentred(fui::makeRect(static_cast<int16_t>(fBtn.x + 14), fBtn.y, 180, fBtn.height), toybox::kUiCut),
-      "FONT NUMERI", flStyle);
+      toybox::inkCentred(fui::makeRect(static_cast<int16_t>(fBtn.x + 12), fBtn.y, 92, fBtn.height), toybox::kUiCut),
+      "FONT", flStyle);
   fui::TextStyle fvStyle = flStyle;
   fvStyle.align = fui::TextAlign::Right;
   char fontVal[24];
   std::snprintf(fontVal, sizeof(fontVal), "%s >", ss::digitFontLabel(model.digitFont));
   screen.target().text(
-      toybox::inkCentred(fui::makeRect(static_cast<int16_t>(fBtn.x + 190), fBtn.y,
-                                       static_cast<int16_t>(fBtn.width - 204), fBtn.height),
+      toybox::inkCentred(fui::makeRect(static_cast<int16_t>(fBtn.x + 96), fBtn.y,
+                                       static_cast<int16_t>(fBtn.width - 108), fBtn.height),
                          toybox::kUiCut),
       fontVal, fvStyle);
 
+  const fui::Rect sBtn = menuSyncRect(device);
+  screen.target().fill(sBtn, white);
+  fillOutline(screen, sBtn, toybox::kRule, false);
+  fui::TextStyle syncStyle;
+  syncStyle.font = toybox::kBodyFont;
+  syncStyle.align = fui::TextAlign::Center;
+  syncStyle.color = fui::Color::Black;
+  screen.target().text(toybox::inkCentred(sBtn, toybox::kUiCut), "SYNC", syncStyle);
+
   // Pulsanti inferiori (sempre sopra la fascia Home 14% = y <= 688).
-  const bool resumable = ss::canResume(model.hasGame, game, model.activeDiff, model.menuDiff);
+  const int menuIdx = ss::diffIndex(model.menuDiff);
+  const bool resumable = model.hasSlot[menuIdx] && model.slots[menuIdx] && model.slots[menuIdx]->solvedFlag == 0;
   if (resumable) {
     const fui::Rect rBtn = menuResumeRect(device);
     screen.target().fill(rBtn, black);
@@ -695,6 +752,172 @@ inline void buildMenu(toybox::Screen& screen, const MenuModel& model) {
   nStyle.align = fui::TextAlign::Center;
   nStyle.color = primaryNew ? fui::Color::White : fui::Color::Black;
   screen.target().text(toybox::inkCentred(nBtn, toybox::kUiCut), newLabel, nStyle);
+}
+
+struct RecordsModel {
+  ss::Diff pageDiff = ss::Diff::Hard;
+  const ss::Records* records = nullptr;
+};
+
+inline void buildRecords(toybox::Screen& screen, const RecordsModel& model) {
+  if (!model.records) return;
+  const ss::Records& records = *model.records;
+  const fui::DeviceContext& device = screen.device();
+  const fui::Paint black = fui::Paint::solid(fui::Color::Black);
+  const fui::Paint white = fui::Paint::solid(fui::Color::White);
+  const int pageIdx = ss::diffIndex(model.pageDiff);
+
+  // Header fisso nero Toybox.
+  screen.target().fill(fui::makeRect(0, 0, device.width, 60), black);
+  fui::TextStyle hTitle;
+  hTitle.font = toybox::kDisplayFont;
+  hTitle.align = fui::TextAlign::Left;
+  hTitle.color = fui::Color::White;
+  screen.target().text(toybox::inkCentred(fui::makeRect(toybox::kMargin, 0, 340, 60), toybox::kDisplayCut),
+                       "TOP 10 TEMPI", hTitle);
+
+  const fui::Rect close = recordsCloseRect(device);
+  fillOutline(screen, close, toybox::kHairline, true);
+  fui::TextStyle xStyle;
+  xStyle.font = toybox::kBodyFont;
+  xStyle.align = fui::TextAlign::Center;
+  xStyle.color = fui::Color::White;
+  screen.target().text(toybox::inkCentred(close, toybox::kUiCut), "X", xStyle);
+
+  // 3 tab difficolta (DIFFICILE / MOLTO DIFFICILE / ESTREMO).
+  for (int i = 0; i < ss::kDiffCount; ++i) {
+    const ss::Diff d = static_cast<ss::Diff>(i);
+    const bool active = (i == pageIdx);
+    const fui::Rect tab = recordsTabRect(device, i);
+    screen.target().fill(tab, active ? black : white);
+    fillOutline(screen, tab, toybox::kRule, false);
+    fui::TextStyle tStyle;
+    tStyle.font = toybox::kTileFont;
+    tStyle.align = fui::TextAlign::Center;
+    tStyle.color = active ? fui::Color::White : fui::Color::Black;
+    screen.target().text(toybox::inkCentred(tab, toybox::kTileCut), ss::diffShort(d), tStyle);
+  }
+
+  // Box elenco 10 migliori tempi.
+  const int16_t boxX = toybox::kMargin;
+  const int16_t boxW = static_cast<int16_t>(device.width - 2 * toybox::kMargin);
+  const int16_t boxY = 124;
+  const int16_t hdrH = 30;
+  const int16_t rowH = 43;
+  const int16_t boxH = static_cast<int16_t>(hdrH + ss::kTopTimesCount * rowH);  // 460 -> bottom 584
+
+  screen.target().fill(fui::makeRect(boxX, boxY, boxW, hdrH), black);
+  fui::TextStyle subHdr;
+  subHdr.font = toybox::kTileFont;
+  subHdr.color = fui::Color::White;
+  subHdr.align = fui::TextAlign::Left;
+  screen.target().text(toybox::inkCentred(fui::makeRect(static_cast<int16_t>(boxX + 12), boxY, 260, hdrH),
+                                          toybox::kTileCut),
+                       ss::diffLabel(model.pageDiff), subHdr);
+  subHdr.align = fui::TextAlign::Right;
+  screen.target().text(toybox::inkCentred(fui::makeRect(static_cast<int16_t>(boxX + boxW - 140), boxY, 128, hdrH),
+                                          toybox::kTileCut),
+                       "TEMPO", subHdr);
+
+  uint32_t topSec[ss::kTopTimesCount] = {};
+  const int topCount = ss::getTopTimes(records, model.pageDiff, topSec);
+
+  if (topCount == 0) {
+    fui::TextStyle emptyStyle;
+    emptyStyle.font = toybox::kBodyFont;
+    emptyStyle.align = fui::TextAlign::Center;
+    emptyStyle.color = fui::Color::Black;
+    screen.target().text(
+        toybox::inkCentred(fui::makeRect(boxX, static_cast<int16_t>(boxY + hdrH), boxW,
+                                         static_cast<int16_t>(boxH - hdrH)),
+                           toybox::kUiCut),
+        "NESSUNA PARTITA VINTA", emptyStyle);
+  } else {
+    for (int i = 0; i < ss::kTopTimesCount; ++i) {
+      const int16_t ry = static_cast<int16_t>(boxY + hdrH + i * rowH);
+      if (i > 0) screen.target().fill(fui::makeRect(boxX, ry, boxW, toybox::kHairline), black);
+
+      char rankBuf[8];
+      std::snprintf(rankBuf, sizeof(rankBuf), "#%d", i + 1);
+      fui::TextStyle rkStyle;
+      rkStyle.font = toybox::kBodyFont;
+      rkStyle.align = fui::TextAlign::Left;
+      rkStyle.color = fui::Color::Black;
+      screen.target().text(toybox::inkCentred(fui::makeRect(static_cast<int16_t>(boxX + 14), ry, 72, rowH),
+                                              toybox::kUiCut),
+                           rankBuf, rkStyle);
+
+      if (i == 0 && i < topCount) {
+        const fui::Rect bRect = fui::makeRect(static_cast<int16_t>(boxX + 92), static_cast<int16_t>(ry + 10), 66, 22);
+        screen.target().fill(bRect, black);
+        fui::TextStyle bTxt;
+        bTxt.font = toybox::kTileFont;
+        bTxt.align = fui::TextAlign::Center;
+        bTxt.color = fui::Color::White;
+        screen.target().text(toybox::inkCentred(bRect, toybox::kTileCut), "BEST", bTxt);
+      }
+
+      char timeBuf[16];
+      if (i < topCount) {
+        ss::formatTime(topSec[i] * 1000u, timeBuf, sizeof(timeBuf), false);
+      } else {
+        std::snprintf(timeBuf, sizeof(timeBuf), "--:--");
+      }
+      fui::TextStyle tmStyle;
+      tmStyle.font = toybox::kBodyFont;
+      tmStyle.align = fui::TextAlign::Right;
+      tmStyle.color = fui::Color::Black;
+      screen.target().text(
+          toybox::inkCentred(fui::makeRect(static_cast<int16_t>(boxX + boxW - 180), ry, 166, rowH), toybox::kUiCut),
+          timeBuf, tmStyle);
+    }
+  }
+  fillOutline(screen, fui::makeRect(boxX, boxY, boxW, boxH), toybox::kRule, false);
+
+  // Riepilogo vinti + media.
+  char vintiBuf[28];
+  std::snprintf(vintiBuf, sizeof(vintiBuf), "VINTI: %u", records.solved[pageIdx]);
+  fui::TextStyle sumStyle;
+  sumStyle.font = toybox::kTileFont;
+  sumStyle.align = fui::TextAlign::Left;
+  sumStyle.color = fui::Color::Black;
+  screen.target().text(toybox::inkCentred(fui::makeRect(boxX, 594, 200, 28), toybox::kTileCut), vintiBuf, sumStyle);
+
+  char avgTime[16];
+  const uint32_t avgSec = ss::averageTimeSec(records, model.pageDiff);
+  ss::formatTime(avgSec * 1000u, avgTime, sizeof(avgTime), true);
+  char avgBuf[32];
+  std::snprintf(avgBuf, sizeof(avgBuf), "MEDIA: %s", avgTime);
+  sumStyle.align = fui::TextAlign::Right;
+  screen.target().text(toybox::inkCentred(fui::makeRect(static_cast<int16_t>(boxX + boxW - 220), 594, 220, 28),
+                                          toybox::kTileCut),
+                       avgBuf, sumStyle);
+
+  // Paginazione in basso (< PREC.  1 / 3  SUCC. >), sopra la fascia Home.
+  const fui::Rect prevBtn = recordsPrevRect(device);
+  const fui::Rect nextBtn = recordsNextRect(device);
+  const bool hasPrev = pageIdx > 0;
+  const bool hasNext = pageIdx + 1 < ss::kDiffCount;
+
+  screen.target().fill(prevBtn, white);
+  fillOutline(screen, prevBtn, hasPrev ? toybox::kRule : toybox::kHairline, false);
+  fui::TextStyle navStyle;
+  navStyle.font = toybox::kBodyFont;
+  navStyle.align = fui::TextAlign::Center;
+  navStyle.color = fui::Color::Black;
+  screen.target().text(toybox::inkCentred(prevBtn, toybox::kUiCut), hasPrev ? "< PREC." : "-", navStyle);
+
+  char pageBuf[16];
+  std::snprintf(pageBuf, sizeof(pageBuf), "%d / %d", pageIdx + 1, ss::kDiffCount);
+  screen.target().text(
+      toybox::inkCentred(fui::makeRect(static_cast<int16_t>(prevBtn.right()), 634,
+                                       static_cast<int16_t>(nextBtn.x - prevBtn.right()), 48),
+                         toybox::kUiCut),
+      pageBuf, navStyle);
+
+  screen.target().fill(nextBtn, white);
+  fillOutline(screen, nextBtn, hasNext ? toybox::kRule : toybox::kHairline, false);
+  screen.target().text(toybox::inkCentred(nextBtn, toybox::kUiCut), hasNext ? "SUCC. >" : "-", navStyle);
 }
 
 struct ResultModel {

@@ -59,6 +59,29 @@ constexpr const char* digitFontLabel(const DigitFont f) {
 
 constexpr int kDiffCount = 3;
 constexpr int kMaxSavedTimes = 100;
+constexpr int kTopTimesCount = 10;
+
+constexpr const char* diffSyncKey(const Diff diff) {
+  switch (diff) {
+    case Diff::Hard:
+      return "hard";
+    case Diff::VeryHard:
+      return "very_hard";
+    case Diff::Extreme:
+      return "extreme";
+  }
+  return "hard";
+}
+
+inline Diff diffFromSyncKey(const char* key) {
+  if (!key) return Diff::Hard;
+  if (key[0] == 'v' || key[0] == 'm') return Diff::VeryHard;  // "very_hard" or legacy "medium"
+  if (key[0] == 'e') {
+    // Distinguish "extreme" vs legacy "easy"
+    return (key[1] == 'x') ? Diff::Extreme : Diff::Hard;
+  }
+  return Diff::Hard;
+}
 
 constexpr int diffIndex(const Diff diff) { return static_cast<int>(diff); }
 
@@ -129,6 +152,114 @@ inline int totalSolved(const Records& rec) {
   int total = 0;
   for (int i = 0; i < kDiffCount; ++i) total += rec.solved[i];
   return total;
+}
+
+// Restituisce fino a 10 migliori tempi (in secondi, ordinati crescenti) per difficolta.
+inline int getTopTimes(const Records& rec, const Diff diff, uint32_t outSec[kTopTimesCount]) {
+  const int idx = diffIndex(diff);
+  const int n = rec.timeCount[idx] > kMaxSavedTimes ? kMaxSavedTimes : rec.timeCount[idx];
+  uint32_t tmp[kMaxSavedTimes];
+  int valid = 0;
+  for (int i = 0; i < n; ++i) {
+    if (rec.timesSec[idx][i] > 0) tmp[valid++] = rec.timesSec[idx][i];
+  }
+  if (valid == 0 && rec.bestMs[idx] > 0) {
+    const uint32_t sec = rec.bestMs[idx] < 1000u ? 1u : (rec.bestMs[idx] / 1000u);
+    tmp[valid++] = sec;
+  }
+  // Insertion sort (al massimo 100 elementi, zero allocazioni).
+  for (int i = 1; i < valid; ++i) {
+    const uint32_t v = tmp[i];
+    int j = i - 1;
+    while (j >= 0 && tmp[j] > v) {
+      tmp[j + 1] = tmp[j];
+      --j;
+    }
+    tmp[j + 1] = v;
+  }
+  const int take = valid < kTopTimesCount ? valid : kTopTimesCount;
+  for (int i = 0; i < take; ++i) outSec[i] = tmp[i];
+  return take;
+}
+
+inline uint32_t averageTimeSec(const Records& rec, const Diff diff) {
+  const int idx = diffIndex(diff);
+  const int n = rec.timeCount[idx] > kMaxSavedTimes ? kMaxSavedTimes : rec.timeCount[idx];
+  uint64_t sum = 0;
+  int valid = 0;
+  for (int i = 0; i < n; ++i) {
+    if (rec.timesSec[idx][i] > 0) {
+      sum += rec.timesSec[idx][i];
+      ++valid;
+    }
+  }
+  if (valid == 0) return rec.bestMs[idx] > 0 ? (rec.bestMs[idx] / 1000u) : 0u;
+  return static_cast<uint32_t>((sum + static_cast<uint64_t>(valid / 2)) / static_cast<uint64_t>(valid));
+}
+
+// Piccolo risolutore backtracking MRV per ricostruire puzzle.solution[81] quando
+// un JSON remoto (es. da Tolino) invia solo initial_grid senza solution_grid.
+inline bool solveBacktrackRec(uint8_t board[sk::kCells], uint16_t rowMask[9], uint16_t colMask[9],
+                              uint16_t boxMask[9]) {
+  int bestCell = -1;
+  uint16_t bestCands = 0;
+  int bestCount = 10;
+  for (int c = 0; c < sk::kCells; ++c) {
+    if (board[c] != 0) continue;
+    const int r = c / 9;
+    const int col = c % 9;
+    const int b = (r / 3) * 3 + (col / 3);
+    const uint16_t used = static_cast<uint16_t>(rowMask[r] | colMask[col] | boxMask[b]);
+    const uint16_t cands = static_cast<uint16_t>(0x1FFu & ~used);
+    if (cands == 0) return false;
+    int cnt = 0;
+    for (uint16_t m = cands; m; m &= static_cast<uint16_t>(m - 1)) ++cnt;
+    if (cnt < bestCount) {
+      bestCount = cnt;
+      bestCell = c;
+      bestCands = cands;
+      if (cnt == 1) break;
+    }
+  }
+  if (bestCell == -1) return true;
+  const int r = bestCell / 9;
+  const int col = bestCell % 9;
+  const int b = (r / 3) * 3 + (col / 3);
+  for (int d = 1; d <= 9; ++d) {
+    const uint16_t bit = static_cast<uint16_t>(1u << (d - 1));
+    if (!(bestCands & bit)) continue;
+    board[bestCell] = static_cast<uint8_t>(d);
+    rowMask[r] |= bit;
+    colMask[col] |= bit;
+    boxMask[b] |= bit;
+    if (solveBacktrackRec(board, rowMask, colMask, boxMask)) return true;
+    board[bestCell] = 0;
+    rowMask[r] &= static_cast<uint16_t>(~bit);
+    colMask[col] &= static_cast<uint16_t>(~bit);
+    boxMask[b] &= static_cast<uint16_t>(~bit);
+  }
+  return false;
+}
+
+inline bool solveBacktrack(const uint8_t given[sk::kCells], uint8_t outSolution[sk::kCells]) {
+  uint16_t rowMask[9] = {};
+  uint16_t colMask[9] = {};
+  uint16_t boxMask[9] = {};
+  for (int c = 0; c < sk::kCells; ++c) {
+    const uint8_t v = given[c];
+    outSolution[c] = v;
+    if (v == 0) continue;
+    if (v > 9) return false;
+    const int r = c / 9;
+    const int col = c % 9;
+    const int b = (r / 3) * 3 + (col / 3);
+    const uint16_t bit = static_cast<uint16_t>(1u << (v - 1));
+    if ((rowMask[r] | colMask[col] | boxMask[b]) & bit) return false;
+    rowMask[r] |= bit;
+    colMask[col] |= bit;
+    boxMask[b] |= bit;
+  }
+  return solveBacktrackRec(outSolution, rowMask, colMask, boxMask);
 }
 
 // Registra una vittoria. Ritorna true se e il nuovo miglior tempo per quella difficolta.
@@ -297,7 +428,12 @@ inline bool onDeselect(InputState& st) {
   return true;
 }
 
-// Helper: verifica se un'offerta di menu puo riprendere la partita salvata.
+// Helper: verifica se lo slot della difficolta selezionata nel menu ha una partita riprendibile.
+inline bool canResumeSlot(const bool hasSlot, const sk::Game& slotGame) {
+  return hasSlot && slotGame.solvedFlag == 0;
+}
+
+// Compatibilita con eventuali test esistenti.
 inline bool canResume(const bool hasGame, const sk::Game& game, const Diff activeDiff, const Diff menuDiff) {
   return hasGame && game.solvedFlag == 0 && activeDiff == menuDiff;
 }

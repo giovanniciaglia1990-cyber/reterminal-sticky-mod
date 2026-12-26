@@ -1,19 +1,32 @@
 #include "SudokuActivity.h"
 
+#include <ArduinoJson.h>
 #include <HalDisplay.h>
 #include <HalStorage.h>
 #include <Logging.h>
 #include <Memory.h>
+#if defined(ARDUINO_ARCH_ESP32)
+#include <SecureHttpClient.h>
+#include <TrustedTime.h>
+#include <WiFi.h>
+#include <esp_wifi.h>
+#endif
 
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <ctime>
 
 #include "../../fontIds.h"
 #include "../Shelf.h"
 #include "../ui/Toybox.h"
 #include "../ui/ToyboxFonts.h"
 #include "../ui/ToyboxTheme.h"
+#if defined(ARDUINO_ARCH_ESP32)
+#include "../../WifiCredentialStore.h"
+#include "../../network/WifiPowerSaveGuard.h"
+#endif
 
 namespace sk = sudoku;
 namespace ss = sudoku_sticky;
@@ -21,11 +34,107 @@ namespace sui = sudoku_sticky_ui;
 
 namespace {
 #if defined(ARDUINO_ARCH_ESP32) || defined(SIMULATOR)
-constexpr char kStatePath[] = "/.crosspoint/sudoku_sticky.sav";
-constexpr int kStateVersion = 2;
-constexpr int kStateBytes = 4096;
+constexpr char kLegacyStatePath[] = "/.crosspoint/sudoku_sticky.sav";
+constexpr char kStateDir[] = "/sudoku";
+constexpr char kStateJsonPath[] = "/sudoku/state.json";
+constexpr char kSyncConfigPath[] = "/sudoku/sync_config.json";
+constexpr int kLegacyStateVersion = 2;
+constexpr int kLegacyStateBytes = 4096;
 #endif
 constexpr int kFullRefreshEvery = 12;
+
+uint64_t nextUpdatedAt(const uint64_t prev) {
+  const std::time_t now = std::time(nullptr);
+  if (now >= 1700000000) {
+    const uint64_t uNow = static_cast<uint64_t>(now);
+    return uNow > prev ? uNow : (prev + 1);
+  }
+  return prev + 1;
+}
+
+void writeGridStrings(const sk::Game& g, char initialOut[82], char currentOut[82], char solutionOut[82]) {
+  for (int c = 0; c < sk::kCells; ++c) {
+    const uint8_t giv = g.puzzle.given[c] <= 9 ? g.puzzle.given[c] : 0;
+    const uint8_t val = sk::valueAt(g, c);
+    const uint8_t sol = g.puzzle.solution[c] <= 9 ? g.puzzle.solution[c] : 0;
+    initialOut[c] = static_cast<char>('0' + giv);
+    currentOut[c] = static_cast<char>('0' + (val <= 9 ? val : 0));
+    solutionOut[c] = static_cast<char>('0' + sol);
+  }
+  initialOut[81] = '\0';
+  currentOut[81] = '\0';
+  solutionOut[81] = '\0';
+}
+
+bool parseSlotFromJson(const JsonObjectConst obj, const ss::Diff diff, sk::Game& outGame, uint32_t& outSeed) {
+  const char* initStr = obj["initial_grid"] | "";
+  const char* currStr = obj["current_grid"] | "";
+  const char* solStr = obj["solution_grid"] | "";
+  if (std::strlen(initStr) != sk::kCells || std::strlen(currStr) != sk::kCells) return false;
+
+  sk::Game g{};
+  g.puzzle.clues = 0;
+  for (int c = 0; c < sk::kCells; ++c) {
+    if (initStr[c] < '0' || initStr[c] > '9') return false;
+    if (currStr[c] < '0' || currStr[c] > '9') return false;
+    const uint8_t giv = static_cast<uint8_t>(initStr[c] - '0');
+    const uint8_t cur = static_cast<uint8_t>(currStr[c] - '0');
+    g.puzzle.given[c] = giv;
+    if (giv != 0) ++g.puzzle.clues;
+    g.entry[c] = (giv != 0) ? 0 : cur;
+  }
+
+  bool hasSol = (std::strlen(solStr) == sk::kCells);
+  if (hasSol) {
+    for (int c = 0; c < sk::kCells; ++c) {
+      if (solStr[c] < '1' || solStr[c] > '9') {
+        hasSol = false;
+        break;
+      }
+      g.puzzle.solution[c] = static_cast<uint8_t>(solStr[c] - '0');
+    }
+  }
+  if (!hasSol) {
+    if (!ss::solveBacktrack(g.puzzle.given, g.puzzle.solution)) return false;
+  }
+
+  const JsonArrayConst notes = obj["notes_mask"].as<JsonArrayConst>();
+  if (!notes.isNull()) {
+    int idx = 0;
+    for (JsonVariantConst v : notes) {
+      if (idx >= sk::kCells) break;
+      const uint32_t m = v.as<uint32_t>();
+      g.note[idx++] = static_cast<sk::Mask>(m & sk::kAllDigits);
+    }
+  }
+
+  g.puzzle.level = ss::coreLevelFor(diff);
+  g.puzzle.hardest = sk::ceilingFor(g.puzzle.level);
+  const uint32_t elapsedSec = obj["elapsed_seconds"] | 0u;
+  g.elapsedMs = elapsedSec * 1000u;
+  const char* st = obj["status"] | "playing";
+  g.solvedFlag = (std::strcmp(st, "won") == 0 || std::strcmp(st, "solved") == 0 || sk::isSolved(g)) ? 1 : 0;
+
+  outSeed = obj["seed"] | 0u;
+  outGame = g;
+  return true;
+}
+
+void writeSlotToJson(JsonObject dst, const sk::Game& g, const uint32_t seed, const bool active) {
+  dst["active"] = active;
+  dst["status"] = g.solvedFlag ? "won" : "playing";
+  dst["seed"] = seed;
+  dst["elapsed_seconds"] = g.elapsedMs / 1000u;
+  char initBuf[82], currBuf[82], solBuf[82];
+  writeGridStrings(g, initBuf, currBuf, solBuf);
+  dst["initial_grid"] = initBuf;
+  dst["current_grid"] = currBuf;
+  dst["solution_grid"] = solBuf;
+  JsonArray notes = dst["notes_mask"].to<JsonArray>();
+  for (int c = 0; c < sk::kCells; ++c) {
+    notes.add(static_cast<uint16_t>(g.note[c] & sk::kAllDigits));
+  }
+}
 }  // namespace
 
 std::unique_ptr<Activity> SudokuActivity::create(GfxRenderer& renderer, MappedInputManager& mappedInput) {
@@ -41,9 +150,7 @@ void SudokuActivity::onEnter() {
   lastDisplayedSec = 0xFFFFFFFFu;
   rng = static_cast<uint32_t>(millis()) * 2654435761u + 1u;
   loadState();
-  // Se c'e una partita in corso non finita, apri direttamente sulla griglia
-  // (con orologio nascosto e zero spoiler se torni dal Menu/Standby).
-  if (hasGame && game.solvedFlag == 0) {
+  if (curHasGame() && curGame().solvedFlag == 0) {
     menuDiff = activeDiff;
   }
   nextRefreshFull = true;
@@ -52,7 +159,6 @@ void SudokuActivity::onEnter() {
 }
 
 void SudokuActivity::onExit() {
-  // Eseguito anche prima dello sleep/standby: ferma il tempo e salva lo stato.
   tickClock();
   cancelCarve();
   saveState();
@@ -87,12 +193,14 @@ void SudokuActivity::beginGame(const ss::Diff diff) {
   lastPercentile = ss::PercentileResult{};
   lastDisplayedSec = 0xFFFFFFFFu;
 
+  const int idx = ss::diffIndex(diff);
+  gameSeeds[idx] = rng;
+
   if (diff == ss::Diff::Extreme) {
-    // Pack verificato offline: apertura istantanea in <1 ms su ESP32-S3.
     sk::Puzzle puzzle;
     sk::buildExtremePuzzle(puzzle, rng);
-    sk::startGame(game, puzzle);
-    hasGame = true;
+    sk::startGame(games[idx], puzzle);
+    hasGameSlot[idx] = true;
     generating = false;
     generateDeferred = false;
     saveState();
@@ -108,7 +216,7 @@ void SudokuActivity::beginGame(const ss::Diff diff) {
 void SudokuActivity::cancelCarve() {
   generating = false;
   generateDeferred = false;
-  resultRecorded = game.solvedFlag != 0;
+  resultRecorded = curGame().solvedFlag != 0;
 }
 
 bool SudokuActivity::handleHomeGesture() {
@@ -121,13 +229,11 @@ void SudokuActivity::tickClock() {
   const unsigned long now = millis();
   const unsigned long since = now - lastTickMs;
   lastTickMs = now;
-  // Il tempo scorre SOLO quando la griglia e visibile, giocabile e non in pausa/menu.
-  if (screen != sk::Screen::Board || generating || game.solvedFlag != 0 || !hasGame) return;
-  game.elapsedMs += static_cast<uint32_t>(since);
+  if (screen != sk::Screen::Board || generating || curGame().solvedFlag != 0 || !curHasGame()) return;
+  curGame().elapsedMs += static_cast<uint32_t>(since);
 
-  // Aggiorna il display ogni 1 secondo SOLO quando l'orologino e visibile.
   if (inputState.showClock) {
-    const uint32_t sec = game.elapsedMs / 1000u;
+    const uint32_t sec = curGame().elapsedMs / 1000u;
     if (sec != lastDisplayedSec) {
       lastDisplayedSec = sec;
       requestFastOrFull(false);
@@ -138,21 +244,178 @@ void SudokuActivity::tickClock() {
 void SudokuActivity::recordResult() {
   if (resultRecorded) return;
   resultRecorded = true;
-  newBest = ss::recordSolve(records, activeDiff, game.elapsedMs);
-  lastPercentile = ss::computePercentile(records, activeDiff, game.elapsedMs);
+  newBest = ss::recordSolve(records, activeDiff, curGame().elapsedMs);
+  lastPercentile = ss::computePercentile(records, activeDiff, curGame().elapsedMs);
   saveState();
 }
 
-void SudokuActivity::loadState() {
-#if defined(ARDUINO_ARCH_ESP32) || defined(SIMULATOR)
-  if (!Storage.exists(kStatePath)) return;
-  auto buffer = makeUniqueNoThrow<char[]>(kStateBytes);
-  if (!buffer) {
-    LOG_ERR("SUDOKU", "OOM: %d bytes for save load", kStateBytes);
-    return;
+bool SudokuActivity::serializeStateJson(std::string& outJson) const {
+  JsonDocument doc;
+  doc["schema_version"] = 1;
+  doc["updated_at"] = updatedAt;
+  doc["device_id"] = "sticky";
+
+  const int actIdx = ss::diffIndex(activeDiff);
+  const sk::Game& actGame = games[actIdx];
+  const bool actValid = hasGameSlot[actIdx];
+  doc["status"] = !actValid ? "idle" : (actGame.solvedFlag ? "won" : "playing");
+  doc["seed"] = gameSeeds[actIdx];
+  doc["difficulty"] = ss::diffSyncKey(activeDiff);
+  doc["elapsed_seconds"] = actValid ? (actGame.elapsedMs / 1000u) : 0u;
+
+  char initBuf[82], currBuf[82], solBuf[82];
+  writeGridStrings(actGame, initBuf, currBuf, solBuf);
+  doc["initial_grid"] = initBuf;
+  doc["current_grid"] = currBuf;
+  doc["solution_grid"] = solBuf;
+
+  JsonArray notes = doc["notes_mask"].to<JsonArray>();
+  for (int c = 0; c < sk::kCells; ++c) {
+    notes.add(static_cast<uint16_t>(actGame.note[c] & sk::kAllDigits));
   }
-  std::memset(buffer.get(), 0, kStateBytes);
-  if (Storage.readFileToBuffer(kStatePath, buffer.get(), kStateBytes - 1) == 0) return;
+
+  JsonObject bestObj = doc["best_times"].to<JsonObject>();
+  JsonObject solvedObj = doc["solved_counts"].to<JsonObject>();
+  JsonObject histObj = doc["history"].to<JsonObject>();
+  JsonObject slotsObj = doc["slots"].to<JsonObject>();
+
+  for (int i = 0; i < ss::kDiffCount; ++i) {
+    const ss::Diff d = static_cast<ss::Diff>(i);
+    const char* key = ss::diffSyncKey(d);
+    bestObj[key] = records.bestMs[i] / 1000u;
+    solvedObj[key] = records.solved[i];
+
+    JsonArray arr = histObj[key].to<JsonArray>();
+    const int cnt = records.timeCount[i] > ss::kMaxSavedTimes ? ss::kMaxSavedTimes : records.timeCount[i];
+    for (int j = 0; j < cnt; ++j) {
+      arr.add(records.timesSec[i][j]);
+    }
+
+    if (hasGameSlot[i]) {
+      JsonObject sObj = slotsObj[key].to<JsonObject>();
+      writeSlotToJson(sObj, games[i], gameSeeds[i], true);
+    }
+  }
+
+  doc["digit_font"] = static_cast<int>(digitFont);
+  doc["menu_diff"] = ss::diffSyncKey(menuDiff);
+
+  outJson.clear();
+  serializeJson(doc, outJson);
+  return !outJson.empty();
+}
+
+bool SudokuActivity::applyStateJson(const std::string& jsonStr, const bool isRemoteMerge) {
+  JsonDocument doc;
+  if (deserializeJson(doc, jsonStr) != DeserializationError::Ok) return false;
+
+  const uint64_t remoteUpdated = doc["updated_at"] | static_cast<uint64_t>(0);
+  if (remoteUpdated > 0) updatedAt = remoteUpdated;
+
+  // 1. Best times, solved counts e storico (merge conservativo sui record).
+  const JsonObjectConst bestObj = doc["best_times"].as<JsonObjectConst>();
+  const JsonObjectConst solvedObj = doc["solved_counts"].as<JsonObjectConst>();
+  const JsonObjectConst histObj = doc["history"].as<JsonObjectConst>();
+
+  for (int i = 0; i < ss::kDiffCount; ++i) {
+    const ss::Diff d = static_cast<ss::Diff>(i);
+    const char* key = ss::diffSyncKey(d);
+
+    if (!bestObj.isNull()) {
+      uint32_t bSec = bestObj[key] | 0u;
+      if (bSec == 0 && i == 0) bSec = bestObj["easy"] | 0u;
+      if (bSec == 0 && i == 1) bSec = bestObj["medium"] | 0u;
+      if (bSec > 0) {
+        const uint32_t bMs = bSec * 1000u;
+        if (!isRemoteMerge || records.bestMs[i] == 0 || bMs < records.bestMs[i]) {
+          records.bestMs[i] = bMs;
+        }
+      }
+    }
+
+    if (!solvedObj.isNull()) {
+      const uint16_t s = solvedObj[key] | static_cast<uint16_t>(0);
+      if (!isRemoteMerge || s > records.solved[i]) {
+        records.solved[i] = s;
+      }
+    }
+
+    if (!histObj.isNull()) {
+      const JsonArrayConst arr = histObj[key].as<JsonArrayConst>();
+      if (!arr.isNull() && (!isRemoteMerge || arr.size() >= records.timeCount[i])) {
+        int cnt = 0;
+        for (JsonVariantConst v : arr) {
+          if (cnt >= ss::kMaxSavedTimes) break;
+          const uint32_t sec = v.as<uint32_t>();
+          if (sec > 0) records.timesSec[i][cnt++] = sec;
+        }
+        records.timeCount[i] = static_cast<uint16_t>(cnt);
+        records.timeNext[i] = static_cast<uint16_t>(cnt % ss::kMaxSavedTimes);
+      }
+    }
+  }
+
+  // 2. Slot indipendenti per difficolta (se presenti nel JSON esteso).
+  bool loadedAnySlot = false;
+  const JsonObjectConst slotsObj = doc["slots"].as<JsonObjectConst>();
+  if (!slotsObj.isNull()) {
+    for (int i = 0; i < ss::kDiffCount; ++i) {
+      const ss::Diff d = static_cast<ss::Diff>(i);
+      const JsonObjectConst sObj = slotsObj[ss::diffSyncKey(d)].as<JsonObjectConst>();
+      if (sObj.isNull()) continue;
+      if (!(sObj["active"] | true)) continue;
+      sk::Game parsed{};
+      uint32_t seed = 0;
+      if (parseSlotFromJson(sObj, d, parsed, seed)) {
+        games[i] = parsed;
+        gameSeeds[i] = seed;
+        hasGameSlot[i] = true;
+        loadedAnySlot = true;
+      }
+    }
+  }
+
+  // 3. Fallback / applicazione partita top-level (compatibilita piena con schema v1 Tolino).
+  const ss::Diff topDiff = ss::diffFromSyncKey(doc["difficulty"] | "hard");
+  const int topIdx = ss::diffIndex(topDiff);
+  if (!loadedAnySlot) {
+    sk::Game parsed{};
+    uint32_t seed = 0;
+    if (parseSlotFromJson(doc.as<JsonObjectConst>(), topDiff, parsed, seed)) {
+      games[topIdx] = parsed;
+      gameSeeds[topIdx] = seed;
+      hasGameSlot[topIdx] = true;
+    }
+  }
+
+  activeDiff = topDiff;
+  if (!isRemoteMerge) {
+    if (!doc["digit_font"].isNull()) {
+      digitFont = ss::clampDigitFont(doc["digit_font"] | 0);
+    }
+    if (!doc["menu_diff"].isNull()) {
+      menuDiff = ss::diffFromSyncKey(doc["menu_diff"] | "hard");
+    } else {
+      menuDiff = activeDiff;
+    }
+  } else {
+    menuDiff = activeDiff;
+  }
+
+  resultRecorded = curHasGame() && curGame().solvedFlag != 0;
+  if (resultRecorded) {
+    lastPercentile = ss::computePercentile(records, activeDiff, curGame().elapsedMs);
+  }
+  return true;
+}
+
+void SudokuActivity::loadLegacyState() {
+#if defined(ARDUINO_ARCH_ESP32) || defined(SIMULATOR)
+  if (!Storage.exists(kLegacyStatePath)) return;
+  auto buffer = makeUniqueNoThrow<char[]>(kLegacyStateBytes);
+  if (!buffer) return;
+  std::memset(buffer.get(), 0, kLegacyStateBytes);
+  if (Storage.readFileToBuffer(kLegacyStatePath, buffer.get(), kLegacyStateBytes - 1) == 0) return;
 
   char* cursor = buffer.get();
   auto nextLong = [&cursor](long& out) {
@@ -173,35 +436,25 @@ void SudokuActivity::loadState() {
   };
 
   long version = 0;
-  if (!nextLong(version) || version != kStateVersion) return;
+  if (!nextLong(version) || version != kLegacyStateVersion) return;
 
-  long savedActiveDiff = 0;
-  long savedMenuDiff = 0;
-  long savedElapsedMs = 0;
-  long savedSolved = 0;
-  long savedHasGame = 0;
-  long savedPencil = 0;
+  long savedActiveDiff = 0, savedMenuDiff = 0, savedElapsedMs = 0, savedSolved = 0, savedHasGame = 0, savedPencil = 0;
   if (!nextLong(savedActiveDiff) || !nextLong(savedMenuDiff) || !nextLong(savedElapsedMs) || !nextLong(savedSolved) ||
       !nextLong(savedHasGame) || !nextLong(savedPencil)) {
     return;
   }
 
-  // Allocati sullo heap insieme a `buffer` per mantenere lo stack minimo.
   auto recTmp = makeUniqueNoThrow<ss::Records>();
   if (!recTmp) return;
 
   for (int i = 0; i < ss::kDiffCount; ++i) {
-    long solved = 0;
-    long best = 0;
-    long tCount = 0;
-    long tNext = 0;
+    long solved = 0, best = 0, tCount = 0, tNext = 0;
     if (!nextLong(solved) || !nextLong(best) || !nextLong(tCount) || !nextLong(tNext)) return;
     recTmp->solved[i] = static_cast<uint16_t>(solved < 0 ? 0 : (solved > 65535 ? 65535 : solved));
     recTmp->bestMs[i] = static_cast<uint32_t>(best < 0 ? 0 : best);
     const int clampedCount = static_cast<int>(tCount < 0 ? 0 : (tCount > ss::kMaxSavedTimes ? ss::kMaxSavedTimes : tCount));
     recTmp->timeCount[i] = static_cast<uint16_t>(clampedCount);
-    recTmp->timeNext[i] =
-        static_cast<uint16_t>(tNext < 0 ? 0 : (tNext % ss::kMaxSavedTimes));
+    recTmp->timeNext[i] = static_cast<uint16_t>(tNext < 0 ? 0 : (tNext % ss::kMaxSavedTimes));
     for (int j = 0; j < clampedCount; ++j) {
       long sec = 0;
       if (!nextLong(sec)) return;
@@ -245,69 +498,209 @@ void SudokuActivity::loadState() {
   restored->solvedFlag = savedSolved != 0 ? 1 : 0;
 
   records = *recTmp;
-  game = *restored;
+  const int idx = ss::diffIndex(loadedActive);
+  games[idx] = *restored;
+  hasGameSlot[idx] = savedHasGame != 0;
   activeDiff = loadedActive;
-  menuDiff = (savedHasGame != 0 && game.solvedFlag == 0) ? loadedActive : ss::clampDiff(static_cast<int>(savedMenuDiff));
-  hasGame = savedHasGame != 0;
+  menuDiff = (hasGameSlot[idx] && games[idx].solvedFlag == 0) ? loadedActive : ss::clampDiff(static_cast<int>(savedMenuDiff));
   inputState = ss::InputState{};
   inputState.pencilMode = savedPencil != 0;
-  resultRecorded = game.solvedFlag != 0;
+  resultRecorded = hasGameSlot[idx] && games[idx].solvedFlag != 0;
   if (resultRecorded) {
-    lastPercentile = ss::computePercentile(records, activeDiff, game.elapsedMs);
+    lastPercentile = ss::computePercentile(records, activeDiff, games[idx].elapsedMs);
+  }
+#endif
+}
+
+void SudokuActivity::loadState() {
+#if defined(ARDUINO_ARCH_ESP32) || defined(SIMULATOR)
+  if (Storage.exists(kStateJsonPath)) {
+    std::string raw;
+    if (Storage.readFileToString("SUDOKU", kStateJsonPath, 32 * 1024, raw) && !raw.empty()) {
+      if (applyStateJson(raw, false)) return;
+    }
+  }
+  // Migrazione automatica trasparente dal vecchio file .sav (zero perdita record).
+  loadLegacyState();
+  if (ss::totalSolved(records) > 0 || curHasGame()) {
+    saveState();
   }
 #endif
 }
 
 void SudokuActivity::saveState() {
 #if defined(ARDUINO_ARCH_ESP32) || defined(SIMULATOR)
-  auto buffer = makeUniqueNoThrow<char[]>(kStateBytes);
-  if (!buffer) {
-    LOG_ERR("SUDOKU", "OOM: %d bytes for save write", kStateBytes);
+  updatedAt = nextUpdatedAt(updatedAt);
+  std::string json;
+  if (!serializeStateJson(json)) return;
+  if (!Storage.exists(kStateDir)) {
+    Storage.mkdir(kStateDir);
+  }
+  Storage.writeFile(kStateJsonPath, String(json.c_str()));
+#endif
+}
+
+void SudokuActivity::syncWithCloud() {
+#if defined(ARDUINO_ARCH_ESP32)
+  auto showPopup = [&](const char* msg, const unsigned long holdMs) {
+    GUI.drawPopup(renderer, msg);
+    if (holdMs > 0) delay(holdMs);
+  };
+
+  if (!Storage.exists(kStateDir)) Storage.mkdir(kStateDir);
+  if (!Storage.exists(kSyncConfigPath)) {
+    Storage.writeFile(kSyncConfigPath, String("{\n  \"url\": \"\",\n  \"token\": \"\"\n}\n"));
+    showPopup("Configura /sudoku/sync_config.json", 2600);
+    requestFastOrFull(true);
     return;
   }
 
-  int used = std::snprintf(buffer.get(), kStateBytes, "%d %d %d %u %d %d %d\n", kStateVersion,
-                           ss::diffIndex(activeDiff), ss::diffIndex(menuDiff), game.elapsedMs, game.solvedFlag ? 1 : 0,
-                           hasGame ? 1 : 0, inputState.pencilMode ? 1 : 0);
-
-  for (int i = 0; i < ss::kDiffCount && used > 0 && used < kStateBytes; ++i) {
-    const int cnt = records.timeCount[i] > ss::kMaxSavedTimes ? ss::kMaxSavedTimes : records.timeCount[i];
-    used += std::snprintf(buffer.get() + used, static_cast<size_t>(kStateBytes - used), "%u %u %d %u",
-                          records.solved[i], records.bestMs[i], cnt, records.timeNext[i]);
-    for (int j = 0; j < cnt && used > 0 && used < kStateBytes; ++j) {
-      used += std::snprintf(buffer.get() + used, static_cast<size_t>(kStateBytes - used), " %u", records.timesSec[i][j]);
+  std::string cfgRaw;
+  std::string syncUrl;
+  std::string syncToken;
+  if (Storage.readFileToString("SUDOKU", kSyncConfigPath, 2048, cfgRaw) && !cfgRaw.empty()) {
+    JsonDocument cfgDoc;
+    if (deserializeJson(cfgDoc, cfgRaw) == DeserializationError::Ok) {
+      syncUrl = cfgDoc["url"] | "";
+      syncToken = cfgDoc["token"] | "";
     }
-    if (used > 0 && used < kStateBytes) buffer[used++] = '\n';
   }
-
-  if (used <= 0 || used + 3 * sk::kCells + 3 * sk::kCells + 8 >= kStateBytes) {
-    LOG_ERR("SUDOKU", "Save overflow (%d bytes)", kStateBytes);
+  if (syncUrl.empty() || syncToken.empty()) {
+    showPopup("Inserisci url e token in /sudoku/sync_config.json", 2800);
+    requestFastOrFull(true);
     return;
   }
 
-  for (int cell = 0; cell < sk::kCells; ++cell) {
-    buffer[used++] = static_cast<char>('0' + (game.puzzle.given[cell] <= 9 ? game.puzzle.given[cell] : 0));
+  showPopup("Connessione Wi-Fi...", 0);
+
+  bool startedRadio = false;
+  bool connected = (WiFi.getMode() != WIFI_MODE_NULL && WiFi.status() == WL_CONNECTED);
+  if (!connected) {
+    WIFI_STORE.loadFromFile();
+    auto tryConnect = [&](const std::string& ssid, const std::string& pass) -> bool {
+      if (ssid.empty()) return false;
+      WiFi.mode(WIFI_STA);
+      WiFi.begin(ssid.c_str(), pass.c_str());
+      startedRadio = true;
+      const unsigned long startMs = millis();
+      while (WiFi.status() != WL_CONNECTED && (millis() - startMs) < 4500UL) {
+        delay(100);
+      }
+      return WiFi.status() == WL_CONNECTED;
+    };
+
+    const std::string lastSsid = WIFI_STORE.getLastConnectedSsid();
+    if (!lastSsid.empty()) {
+      if (const auto cred = WIFI_STORE.findCredential(lastSsid)) {
+        connected = tryConnect(cred->ssid, cred->password);
+      }
+    }
+    const size_t nCreds = WIFI_STORE.getCredentialCount();
+    for (size_t i = 0; !connected && i < nCreds; ++i) {
+      if (const auto cred = WIFI_STORE.getCredentialAt(i)) {
+        if (cred->ssid == lastSsid) continue;
+        connected = tryConnect(cred->ssid, cred->password);
+        if (connected) {
+          WIFI_STORE.setLastConnectedSsid(cred->ssid);
+          WIFI_STORE.saveToFile();
+        }
+      }
+    }
   }
-  buffer[used++] = '\n';
-  for (int cell = 0; cell < sk::kCells; ++cell) {
-    buffer[used++] = static_cast<char>('0' + (game.puzzle.solution[cell] <= 9 ? game.puzzle.solution[cell] : 0));
+
+  if (!connected) {
+    if (startedRadio) {
+      WiFi.disconnect(true);
+      esp_wifi_stop();
+    }
+    showPopup("Nessuna rete Wi-Fi. Attiva hotspot e riprova.", 2800);
+    requestFastOrFull(true);
+    return;
   }
-  buffer[used++] = '\n';
-  for (int cell = 0; cell < sk::kCells; ++cell) {
-    buffer[used++] = static_cast<char>('0' + (game.entry[cell] <= 9 ? game.entry[cell] : 0));
+
+  showPopup("Sincronizzazione Sudoku...", 0);
+  const std::string authHeader = std::string("Bearer ") + syncToken;
+
+  {
+    WifiPowerSaveGuard psGuard;
+    freeink::SecureHttpClient http;
+    http.setInsecure();
+
+    bool remoteApplied = false;
+    bool getOk = false;
+    if (http.begin(syncUrl)) {
+      http.addHeader("Authorization", authHeader);
+      const int getCode = http.GET();
+      const std::string getBody = (getCode == 200) ? http.getString() : "";
+      http.end();
+
+      if (getCode == 200 && !getBody.empty()) {
+        getOk = true;
+        JsonDocument probe;
+        if (deserializeJson(probe, getBody) == DeserializationError::Ok) {
+          const uint64_t remoteTs = probe["updated_at"] | static_cast<uint64_t>(0);
+          if (remoteTs > updatedAt) {
+            if (applyStateJson(getBody, true)) {
+              std::string merged;
+              if (serializeStateJson(merged)) {
+                Storage.writeFile(kStateJsonPath, String(merged.c_str()));
+              }
+              remoteApplied = true;
+              showPopup("SYNC ok: scaricato da cloud", 1800);
+            }
+          }
+        }
+      } else if (getCode == 404) {
+        getOk = true;
+      } else if (getCode == 401 || getCode == 403) {
+        showPopup("SYNC err: token non valido", 2200);
+        if (startedRadio) {
+          WiFi.disconnect(true);
+          esp_wifi_stop();
+        }
+        requestFastOrFull(true);
+        return;
+      }
+    }
+
+    if (!remoteApplied) {
+      std::string payload;
+      serializeStateJson(payload);
+      freeink::SecureHttpClient putHttp;
+      putHttp.setInsecure();
+      if (putHttp.begin(syncUrl)) {
+        putHttp.addHeader("Content-Type", "application/json");
+        putHttp.addHeader("Authorization", authHeader);
+        const int putCode = putHttp.sendRequest("PUT", payload);
+        const std::string putBody = (putCode == 409) ? putHttp.getString() : "";
+        putHttp.end();
+
+        if (putCode >= 200 && putCode < 300) {
+          showPopup("SYNC ok: inviato al cloud", 1800);
+        } else if (putCode == 409 && !putBody.empty() && applyStateJson(putBody, true)) {
+          std::string merged;
+          if (serializeStateJson(merged)) {
+            Storage.writeFile(kStateJsonPath, String(merged.c_str()));
+          }
+          showPopup("SYNC ok: aggiornato dal cloud", 1800);
+        } else {
+          char errBuf[48];
+          std::snprintf(errBuf, sizeof(errBuf), "SYNC errore HTTP %d%s", putCode, getOk ? "" : " (rete)");
+          showPopup(errBuf, 2200);
+        }
+      } else {
+        showPopup("SYNC errore: URL non valido", 2200);
+      }
+    }
   }
-  buffer[used++] = '\n';
-  for (int cell = 0; cell < sk::kCells; ++cell) {
-    static const char kHex[] = "0123456789ABCDEF";
-    const sk::Mask mask = game.note[cell];
-    buffer[used++] = kHex[(mask >> 8) & 0xF];
-    buffer[used++] = kHex[(mask >> 4) & 0xF];
-    buffer[used++] = kHex[mask & 0xF];
+
+  if (startedRadio) {
+    WiFi.disconnect(true);
+    esp_wifi_stop();
   }
-  used += std::snprintf(buffer.get() + used, static_cast<size_t>(kStateBytes - used), "\n%d\n",
-                        static_cast<int>(digitFont));
-  buffer[used] = '\0';
-  Storage.writeFile(kStatePath, String(buffer.get()));
+  requestFastOrFull(true);
+#else
+  requestFastOrFull(true);
 #endif
 }
 
@@ -347,8 +740,9 @@ void SudokuActivity::loop() {
     }
     sk::Puzzle puzzle;
     if (sk::generate(puzzle, ss::coreLevelFor(generatingDiff), work, rng, 24)) {
-      sk::startGame(game, puzzle);
-      hasGame = true;
+      const int idx = ss::diffIndex(generatingDiff);
+      sk::startGame(games[idx], puzzle);
+      hasGameSlot[idx] = true;
       generating = false;
       saveState();
       requestFastOrFull(true);
@@ -356,16 +750,36 @@ void SudokuActivity::loop() {
     return;
   }
 
-  // 3 tasti fisici dello Sticky (GPIO5=Up, GPIO6=Down, GPIO4=Confirm).
+  // Tasti fisici e swipe nella schermata Top 10 Record (Screen::HowTo).
+  if (screen == sk::Screen::HowTo) {
+    int swipeX = 0, swipeY = 0;
+    const auto swipe = mappedInput.wasSwipe(&swipeX, &swipeY);
+    const int curPage = ss::diffIndex(recordsPageDiff);
+    if ((swipe == MappedInputManager::SwipeDir::Left || mappedInput.wasReleased(MappedInputManager::Button::Down)) &&
+        curPage + 1 < ss::kDiffCount) {
+      recordsPageDiff = static_cast<ss::Diff>(curPage + 1);
+      requestFastOrFull(false);
+      return;
+    }
+    if (((swipe == MappedInputManager::SwipeDir::Right && swipeX >= 120) ||
+         mappedInput.wasReleased(MappedInputManager::Button::Up)) &&
+        curPage > 0) {
+      recordsPageDiff = static_cast<ss::Diff>(curPage - 1);
+      requestFastOrFull(false);
+      return;
+    }
+  }
+
+  // 3 tasti fisici dello Sticky in gioco (GPIO5=Up, GPIO6=Down, GPIO4=Confirm).
   if (screen == sk::Screen::Board) {
-    if (mappedInput.wasReleased(MappedInputManager::Button::Up) && game.solvedFlag == 0) {
+    if (mappedInput.wasReleased(MappedInputManager::Button::Up) && curGame().solvedFlag == 0) {
       ss::onTogglePencil(inputState);
       saveState();
       requestFastOrFull(false);
       return;
     }
-    if (mappedInput.wasReleased(MappedInputManager::Button::Down) && game.solvedFlag == 0) {
-      if (sk::undoOnce(game)) {
+    if (mappedInput.wasReleased(MappedInputManager::Button::Down) && curGame().solvedFlag == 0) {
+      if (sk::undoOnce(curGame())) {
         saveState();
         requestFastOrFull(false);
       }
@@ -384,7 +798,6 @@ void SudokuActivity::loop() {
   const fui::DeviceContext device = toybox::makeTarget(renderer).deviceContext();
 
   if (screen == sk::Screen::Board) {
-    // 1. Tasto Menu (= DIFF.) -> ferma il tempo, nasconde la griglia e salva.
     if (sui::hitRect(sui::menuBtnRect(device), tapX, tapY)) {
       inputState.showClock = false;
       menuDiff = activeDiff;
@@ -393,17 +806,15 @@ void SudokuActivity::loop() {
       return;
     }
 
-    // 2. Iconcina Orologino -> toggle mostra/nascondi tempo live 1s (senza perdere selezioni).
     if (sui::hitRect(sui::clockBtnRect(device), tapX, tapY)) {
       inputState.showClock = !inputState.showClock;
-      lastDisplayedSec = game.elapsedMs / 1000u;
+      lastDisplayedSec = curGame().elapsedMs / 1000u;
       requestFastOrFull(false);
       return;
     }
 
     if (!surfaceRevealed()) return;
 
-    // 3. Tasto MATITA.
     if (sui::hitRect(sui::pencilBtnRect(device), tapX, tapY)) {
       ss::onTogglePencil(inputState);
       saveState();
@@ -411,14 +822,13 @@ void SudokuActivity::loop() {
       return;
     }
 
-    // 4. Tastierino 2x5 (1..9 + 0=cancella).
     int digit = 0;
     if (sui::padKeyAt(device, tapX, tapY, digit)) {
       bool mutated = false;
-      if (ss::onNumTap(game, inputState, digit, mutated)) {
+      if (ss::onNumTap(curGame(), inputState, digit, mutated)) {
         if (mutated) {
           saveState();
-          if (game.solvedFlag != 0) {
+          if (curGame().solvedFlag != 0) {
             recordResult();
             goTo(sk::Screen::Result, true);
             return;
@@ -429,14 +839,13 @@ void SudokuActivity::loop() {
       return;
     }
 
-    // 5. Griglia 9x9.
     int cell = 0;
     if (sui::cellAt(device, tapX, tapY, cell)) {
       const bool hadActiveNum = inputState.activeNum != -1;
-      if (ss::onCellTap(game, inputState, cell)) {
+      if (ss::onCellTap(curGame(), inputState, cell)) {
         if (hadActiveNum) {
           saveState();
-          if (game.solvedFlag != 0) {
+          if (curGame().solvedFlag != 0) {
             recordResult();
             goTo(sk::Screen::Result, true);
             return;
@@ -447,7 +856,6 @@ void SudokuActivity::loop() {
       return;
     }
 
-    // 6. Tocco fuori dal campo di gioco -> deseleziona cella e numero attivo.
     if (ss::onDeselect(inputState)) {
       requestFastOrFull(false);
     }
@@ -455,7 +863,7 @@ void SudokuActivity::loop() {
   }
 
   if (screen == sk::Screen::Menu) {
-    if (hasGame && game.solvedFlag == 0 && sui::hitRect(sui::menuCloseRect(device), tapX, tapY)) {
+    if (curHasGame() && curGame().solvedFlag == 0 && sui::hitRect(sui::menuCloseRect(device), tapX, tapY)) {
       inputState.showClock = false;
       goTo(sk::Screen::Board, true);
       return;
@@ -467,19 +875,57 @@ void SudokuActivity::loop() {
         return;
       }
     }
+    if (sui::hitRect(sui::menuRecordsRect(device), tapX, tapY)) {
+      recordsPageDiff = ss::Diff::Hard;
+      goTo(sk::Screen::HowTo, true);
+      return;
+    }
     if (sui::hitRect(sui::menuFontRect(device), tapX, tapY)) {
       digitFont = ss::clampDigitFont((static_cast<int>(digitFont) + 1) % ss::kDigitFontCount);
       saveState();
       requestFastOrFull(false);
       return;
     }
-    if (ss::canResume(hasGame, game, activeDiff, menuDiff) && sui::hitRect(sui::menuResumeRect(device), tapX, tapY)) {
-      inputState.showClock = false;
+    if (sui::hitRect(sui::menuSyncRect(device), tapX, tapY)) {
+      syncWithCloud();
+      return;
+    }
+    const int mIdx = ss::diffIndex(menuDiff);
+    if (ss::canResumeSlot(hasGameSlot[mIdx], games[mIdx]) && sui::hitRect(sui::menuResumeRect(device), tapX, tapY)) {
+      activeDiff = menuDiff;
+      inputState = ss::InputState{};
+      resultRecorded = false;
       goTo(sk::Screen::Board, true);
       return;
     }
     if (sui::hitRect(sui::menuNewRect(device), tapX, tapY)) {
       beginGame(menuDiff);
+      return;
+    }
+    return;
+  }
+
+  if (screen == sk::Screen::HowTo) {
+    if (sui::hitRect(sui::recordsCloseRect(device), tapX, tapY)) {
+      goTo(sk::Screen::Menu, true);
+      return;
+    }
+    for (int i = 0; i < ss::kDiffCount; ++i) {
+      if (sui::hitRect(sui::recordsTabRect(device, i), tapX, tapY)) {
+        recordsPageDiff = static_cast<ss::Diff>(i);
+        requestFastOrFull(false);
+        return;
+      }
+    }
+    const int curPage = ss::diffIndex(recordsPageDiff);
+    if (curPage > 0 && sui::hitRect(sui::recordsPrevRect(device), tapX, tapY)) {
+      recordsPageDiff = static_cast<ss::Diff>(curPage - 1);
+      requestFastOrFull(false);
+      return;
+    }
+    if (curPage + 1 < ss::kDiffCount && sui::hitRect(sui::recordsNextRect(device), tapX, tapY)) {
+      recordsPageDiff = static_cast<ss::Diff>(curPage + 1);
+      requestFastOrFull(false);
       return;
     }
     return;
@@ -500,6 +946,7 @@ void SudokuActivity::loop() {
 
 void SudokuActivity::renderBoardDigits(const freeink::ui::DeviceContext& device) const {
   if (digitFont == ss::DigitFont::Minimal || generating) return;
+  const sk::Game& g = curGame();
   int bigFontId = NOTOSANS_18_FONT_ID;
   int noteFontId = UI_10_FONT_ID;
   EpdFontFamily::Style bigStyle = EpdFontFamily::REGULAR;
@@ -516,18 +963,18 @@ void SudokuActivity::renderBoardDigits(const freeink::ui::DeviceContext& device)
 
   for (int cell = 0; cell < sk::kCells; ++cell) {
     const auto box = sui::cellRect(device, cell);
-    const uint8_t value = sk::valueAt(game, cell);
+    const uint8_t value = sk::valueAt(g, cell);
     if (value != 0) {
       char txt[2] = {static_cast<char>('0' + value), '\0'};
       const int tw = renderer.getTextWidth(bigFontId, txt, bigStyle);
       const int tx = box.x + (box.width - tw) / 2;
       const int ty = box.y + (box.height - bigLineH) / 2;
       renderer.drawText(bigFontId, tx, ty, txt, true, bigStyle);
-    } else if (game.note[cell] != 0) {
+    } else if (g.note[cell] != 0) {
       const int inset = 4;
       const int side = (box.width - 2 * inset) / 3;
       for (int digit = 1; digit <= sk::kSize; ++digit) {
-        if (!(game.note[cell] & sk::bitFor(digit))) continue;
+        if (!(g.note[cell] & sk::bitFor(digit))) continue;
         const int col = (digit - 1) % 3;
         const int row = (digit - 1) / 3;
         char txt[2] = {static_cast<char>('0' + digit), '\0'};
@@ -568,15 +1015,17 @@ void SudokuActivity::render(RenderLock&&) {
       model.menuDiff = menuDiff;
       model.activeDiff = activeDiff;
       model.digitFont = digitFont;
-      model.hasGame = hasGame;
-      model.game = &game;
+      for (int i = 0; i < ss::kDiffCount; ++i) {
+        model.hasSlot[i] = hasGameSlot[i];
+        model.slots[i] = &games[i];
+      }
       model.records = &records;
       sui::buildMenu(surface, model);
       break;
     }
     case sk::Screen::Board: {
       sui::BoardModel model;
-      model.game = &game;
+      model.game = &curGame();
       model.diff = activeDiff;
       model.input = inputState;
       model.digitFont = digitFont;
@@ -586,11 +1035,17 @@ void SudokuActivity::render(RenderLock&&) {
       renderBoardDigits(device);
       break;
     }
-    case sk::Screen::Result:
     case sk::Screen::HowTo: {
+      sui::RecordsModel model;
+      model.pageDiff = recordsPageDiff;
+      model.records = &records;
+      sui::buildRecords(surface, model);
+      break;
+    }
+    case sk::Screen::Result: {
       sui::ResultModel model;
       model.diff = activeDiff;
-      model.elapsedMs = game.elapsedMs;
+      model.elapsedMs = curGame().elapsedMs;
       model.newBest = newBest;
       model.pct = lastPercentile;
       sui::buildResult(surface, model);
