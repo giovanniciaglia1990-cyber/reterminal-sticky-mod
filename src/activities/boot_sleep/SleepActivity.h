@@ -32,6 +32,7 @@ class SleepActivity final : public Activity {
   void renderStandbySleepScreen() const;
   void renderGamePausedSleepScreen() const;
   void renderViaggiatoreStandbySleepScreen() const;
+  void renderChitarraPausedSleepScreen() const;
 
   bool fromTimeout = false;
   // Cover + Transparent: the cover under the overlay, and the same cover while its gray planes are redrawn.

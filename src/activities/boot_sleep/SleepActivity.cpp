@@ -1,6 +1,7 @@
 #include "SleepActivity.h"
 
 #include "../../apps_local/viaggiatore/ViaggiatoreState.h"
+#include "../../apps_local/chitarra/ChitarraPrefs.h"
 
 #include <BitmapHelpers.h>
 #include <BmpToBmpConverter.h>
@@ -721,6 +722,12 @@ void SleepActivity::onEnter() {
       renderer.displayBuffer(kSleepClean);
       return renderViaggiatoreStandbySleepScreen();
     }
+    if (APP_STATE.lastSleepContext == 4) {
+      // Standby 10 min da IL CANTATORE: IN PAUSA + titolo + artista.
+      renderer.clearScreen();
+      renderer.displayBuffer(kSleepClean);
+      return renderChitarraPausedSleepScreen();
+    }
     // Standby da Home / altro: schermata minimale pulita "STANDBY".
     renderer.clearScreen();
     renderer.displayBuffer(kSleepClean);
@@ -1249,5 +1256,35 @@ void SleepActivity::renderViaggiatoreStandbySleepScreen() const {
 
   const char* hint = "Tieni POWER (GPIO4) 3s silenzioso per riprendere";
   renderer.drawCenteredText(SMALL_FONT_ID, pageHeight - 46, hint, true, EpdFontFamily::REGULAR);
+  renderer.displayBuffer(kSleepClean);
+}
+
+void SleepActivity::renderChitarraPausedSleepScreen() const {
+  const int pageWidth = renderer.getScreenWidth();
+  const int pageHeight = renderer.getScreenHeight();
+  const int centerY = pageHeight / 2;
+
+  renderer.clearScreen();
+  if (!chitarra_io::gPausedOnSong || chitarra_io::gPausedTitle[0] == '\0') {
+    const int titleH = renderer.getLineHeight(NOTOSANS_18_FONT_ID);
+    renderer.drawCenteredText(NOTOSANS_18_FONT_ID, (pageHeight - titleH) / 2, "STANDBY", true, EpdFontFamily::BOLD);
+    renderer.displayBuffer(kSleepClean);
+    return;
+  }
+
+  const char* badgeText = "IN PAUSA";
+  const int badgeW = renderer.getTextWidth(SMALL_FONT_ID, badgeText, EpdFontFamily::BOLD) + 28;
+  const int badgeH = renderer.getLineHeight(SMALL_FONT_ID) + 12;
+  const int badgeX = (pageWidth - badgeW) / 2;
+  const int badgeY = centerY - 90;
+  renderer.drawRect(badgeX, badgeY, badgeW, badgeH, 2, true);
+  renderer.drawText(SMALL_FONT_ID, badgeX + 14, badgeY + 6, badgeText, true, EpdFontFamily::BOLD);
+
+  renderer.drawCenteredText(NOTOSANS_16_FONT_ID, centerY - 30, chitarra_io::gPausedTitle, true, EpdFontFamily::BOLD);
+  renderer.drawCenteredText(NOTOSANS_12_FONT_ID, centerY + 12, chitarra_io::gPausedArtist, true, EpdFontFamily::REGULAR);
+
+  renderer.drawCenteredText(SMALL_FONT_ID, centerY + 66, "Standby automatico (10 min).", true, EpdFontFamily::REGULAR);
+  renderer.drawCenteredText(SMALL_FONT_ID, centerY + 88, "Tieni POWER 3s silenzioso per riprendere.", true,
+                            EpdFontFamily::REGULAR);
   renderer.displayBuffer(kSleepClean);
 }

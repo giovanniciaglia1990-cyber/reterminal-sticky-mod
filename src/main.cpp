@@ -643,6 +643,9 @@ void enterDeepSleep(bool fromTimeout = false, bool unattended = false) {
     } else if (activeName != nullptr && strcmp(activeName, "Viaggiatore") == 0) {
       APP_STATE.lastSleepContext = 3;
       APP_STATE.lastSleepGameTitle = "VIAGGIATORE";
+    } else if (activeName != nullptr && strcmp(activeName, "Chitarra") == 0) {
+      APP_STATE.lastSleepContext = 4;
+      APP_STATE.lastSleepGameTitle = "IL CANTATORE";
     } else {
       APP_STATE.lastSleepContext = 0;
       APP_STATE.lastSleepGameTitle.clear();
@@ -1576,7 +1579,10 @@ void loop() {
   // AND never slept, which is a worse battery story than the panel promises and
   // a faster clock for anything grinding the pairing endpoint. Idle power
   // saving still engages; the device simply stays reachable.
-  const unsigned long sleepTimeoutMs = SETTINGS.getSleepTimeoutMs();
+  const char* curActName = activityManager.currentActivityName();
+  const unsigned long sleepTimeoutMs =
+      (curActName != nullptr && strcmp(curActName, "Chitarra") == 0) ? (10UL * 60UL * 1000UL)
+                                                                      : SETTINGS.getSleepTimeoutMs();
   if (sleepTimeoutMs > 0 && !devmode::inhibitsSleep() && millis() - lastActivityTime >= sleepTimeoutMs) {
     LOG_DBG("SLP", "Auto-sleep triggered after %lu ms of inactivity", sleepTimeoutMs);
     enterDeepSleep(true);
