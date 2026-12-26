@@ -121,10 +121,93 @@ void ReaderToolbarUi::buildToolRow(UiScreen& screen, const fui::LayoutAnchor anc
   // must land on the same x either way, or the icons jump when a tap swaps
   // the toolbar for a panel.
   const fui::Rect row = screen.take(anchor, kToolRowH).inset(fui::Insets{0, sideInset, 0, sideInset});
-  const int16_t slotW = static_cast<int16_t>(row.width / kToolCount);
   // Theme radius as-is (the frontlight panel pattern); the fill clamps to
   // the shape's own height so round themes cannot overshoot.
   const uint8_t pillRadius = tokens.controlRadius;
+#if FREEINK_DEVICE_STICKY
+  if (!model_.panel) {
+    // Sticky toolbar: 3 reader icons shifted left + divider + PULL / PUSH pills (reuses ACTION_TOOL 3/4).
+    const int16_t iconSlotW = 132;
+    for (int i = 0; i < kToolCount; ++i) {
+      const fui::Rect slot{static_cast<int16_t>(row.x + iconSlotW * i), row.y, iconSlotW, row.height};
+      if (i == model_.activeTool) {
+        screen.target().stroke(slot.inset(fui::Insets{8, kToolPillInset, 8, kToolPillInset}),
+                               fui::Paint::solid(fui::Color::Black), 2, pillRadius);
+      }
+      const fui::Rect iconRect{static_cast<int16_t>(slot.x + (slot.width - 24) / 2),
+                               static_cast<int16_t>(slot.y + (slot.height - 24) / 2), 24, 24};
+      screen.target().bitmap(iconRect, icons[i], fui::BitmapMode::Center);
+      screen.frame().hit(slot, ACTION_TOOL, static_cast<int16_t>(i), fui::InputTouch);
+    }
+
+    const int16_t divX = static_cast<int16_t>(row.x + 3 * iconSlotW + 10);
+    const fui::Paint black = fui::Paint::solid(fui::Color::Black);
+    const fui::Paint white = fui::Paint::solid(fui::Color::White);
+    screen.target().fill(fui::Rect{divX, static_cast<int16_t>(row.y + 18), 2, static_cast<int16_t>(row.height - 36)},
+                         black);
+
+    const int16_t btnX1 = static_cast<int16_t>(divX + 18);
+    const int16_t btnGap = 12;
+    const int16_t btnW = static_cast<int16_t>((row.right() - btnX1 - btnGap) / 2);
+    const int16_t btnY = static_cast<int16_t>(row.y + 14);
+    const int16_t btnH = static_cast<int16_t>(row.height - 28);
+    const int16_t cy = static_cast<int16_t>(btnY + btnH / 2);
+    const int16_t lh = screen.target().lineHeight(tokens.smallText.font);
+
+    // PULL button (white bg, black border, down arrow)
+    const fui::Rect pullRect{btnX1, btnY, btnW, btnH};
+    screen.target().fill(pullRect, white, pillRadius);
+    screen.target().stroke(pullRect, black, 2, pillRadius);
+    {
+      fui::TextStyle ts = tokens.smallText;
+      ts.bold = false;
+      ts.align = fui::TextAlign::Left;
+      ts.color = fui::Color::Black;
+      const int16_t tw = screen.target().measureText(ts.font, "PULL", ts).width;
+      const int16_t gap = 6;
+      const int16_t arrowW = 11;
+      const int16_t sx = static_cast<int16_t>(pullRect.x + (pullRect.width - (arrowW + gap + tw)) / 2);
+      // Down arrow 1-bit
+      screen.target().fill(fui::Rect{static_cast<int16_t>(sx + 4), static_cast<int16_t>(cy - 8), 3, 10}, black);
+      for (int16_t k = 0; k < 6; ++k) {
+        screen.target().fill(fui::Rect{static_cast<int16_t>(sx + k), static_cast<int16_t>(cy + k),
+                                       static_cast<int16_t>(11 - 2 * k), 1},
+                             black);
+      }
+      const int16_t tx = static_cast<int16_t>(sx + arrowW + gap);
+      const int16_t maxTw = static_cast<int16_t>(pullRect.right() - tx - 4);
+      screen.target().text(fui::Rect{tx, static_cast<int16_t>(cy - lh / 2), maxTw, lh}, "PULL", ts);
+    }
+    screen.frame().hit(pullRect, ACTION_TOOL, 3, fui::InputTouch);
+
+    // PUSH button (solid black bg, white text, up arrow)
+    const fui::Rect pushRect{static_cast<int16_t>(btnX1 + btnW + btnGap), btnY, btnW, btnH};
+    screen.target().fill(pushRect, black, pillRadius);
+    {
+      fui::TextStyle ts = tokens.smallText;
+      ts.bold = false;
+      ts.align = fui::TextAlign::Left;
+      ts.color = fui::Color::White;
+      const int16_t tw = screen.target().measureText(ts.font, "PUSH", ts).width;
+      const int16_t gap = 6;
+      const int16_t arrowW = 11;
+      const int16_t sx = static_cast<int16_t>(pushRect.x + (pushRect.width - (arrowW + gap + tw)) / 2);
+      // Up arrow 1-bit
+      screen.target().fill(fui::Rect{static_cast<int16_t>(sx + 4), static_cast<int16_t>(cy - 2), 3, 10}, white);
+      for (int16_t k = 0; k < 6; ++k) {
+        screen.target().fill(fui::Rect{static_cast<int16_t>(sx + k), static_cast<int16_t>(cy - k),
+                                       static_cast<int16_t>(11 - 2 * k), 1},
+                             white);
+      }
+      const int16_t tx = static_cast<int16_t>(sx + arrowW + gap);
+      const int16_t maxTw = static_cast<int16_t>(pushRect.right() - tx - 4);
+      screen.target().text(fui::Rect{tx, static_cast<int16_t>(cy - lh / 2), maxTw, lh}, "PUSH", ts);
+    }
+    screen.frame().hit(pushRect, ACTION_TOOL, 4, fui::InputTouch);
+    return;
+  }
+#endif
+  const int16_t slotW = static_cast<int16_t>(row.width / kToolCount);
   for (int i = 0; i < kToolCount; ++i) {
     const fui::Rect slot{static_cast<int16_t>(row.x + slotW * i), row.y, slotW, row.height};
     if (i == model_.activeTool) {

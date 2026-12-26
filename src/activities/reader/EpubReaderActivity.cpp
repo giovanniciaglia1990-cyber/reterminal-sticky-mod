@@ -17,6 +17,7 @@
 #include <TrustedTime.h>
 #include <WiFi.h>
 #include <esp_system.h>
+#include <esp_wifi.h>
 
 #include <algorithm>
 #include <array>
@@ -39,7 +40,11 @@
 #include "EpubReaderPercentSelectionActivity.h"
 #include "EpubReaderUtils.h"
 #include "KOReaderCredentialStore.h"
+#include "KOReaderDocumentId.h"
 #include "KOReaderSyncActivity.h"
+#include "KOReaderSyncClient.h"
+#include "WifiCredentialStore.h"
+#include "network/WifiPowerSaveGuard.h"
 #include "MappedInputManager.h"
 #include "ProgressMapper.h"
 #include "QrDisplayActivity.h"
@@ -3022,6 +3027,207 @@ void EpubReaderActivity::handleOverlayInput() {
         closeOverlayToPage();
         return;
       case ReaderToolbarUi::Event::Tool:
+#if FREEINK_DEVICE_STICKY
+        if (routed.value == 3 || routed.value == 4) {
+          const bool isPush = (routed.value == 4);
+          auto showMsg = [&](const char* msg, unsigned long holdMs) {
+            RenderLock lock;
+            settleOverlayRefresh();
+            GUI.drawPopup(renderer, msg);
+            if (holdMs > 0) delay(holdMs);
+          };
+
+          if (!epub || !KOREADER_STORE.hasCredentials()) {
+            showMsg("Sync non configurato", 2000);
+            fastRedraw();
+            return;
+          }
+
+          showMsg("Connessione Wi-Fi...", 0);
+
+          bool startedRadio = false;
+          bool connected = (WiFi.getMode() != WIFI_MODE_NULL && WiFi.status() == WL_CONNECTED);
+          if (!connected) {
+            WIFI_STORE.loadFromFile();
+            auto tryConnect = [&](const std::string& ssid, const std::string& pass) -> bool {
+              if (ssid.empty()) return false;
+              WiFi.mode(WIFI_STA);
+              WiFi.begin(ssid.c_str(), pass.c_str());
+              startedRadio = true;
+              const unsigned long startMs = millis();
+              while (WiFi.status() != WL_CONNECTED && (millis() - startMs) < 4500UL) {
+                delay(100);
+              }
+              return WiFi.status() == WL_CONNECTED;
+            };
+
+            const std::string lastSsid = WIFI_STORE.getLastConnectedSsid();
+            if (!lastSsid.empty()) {
+              if (const auto cred = WIFI_STORE.findCredential(lastSsid)) {
+                connected = tryConnect(cred->ssid, cred->password);
+              }
+            }
+            const size_t nCreds = WIFI_STORE.getCredentialCount();
+            for (size_t i = 0; !connected && i < nCreds; ++i) {
+              if (const auto cred = WIFI_STORE.getCredentialAt(i)) {
+                if (cred->ssid == lastSsid) continue;
+                connected = tryConnect(cred->ssid, cred->password);
+                if (connected) {
+                  WIFI_STORE.setLastConnectedSsid(cred->ssid);
+                  WIFI_STORE.saveToFile();
+                }
+              }
+            }
+          }
+
+          if (!connected) {
+            if (startedRadio) {
+              WiFi.disconnect(true);
+              esp_wifi_stop();
+            }
+            showMsg("Nessuna rete Wi-Fi. Attiva hotspot e riprova.", 2800);
+            fastRedraw();
+            return;
+          }
+
+          const DocumentMatchMethod primaryMethod = KOREADER_STORE.getMatchMethod();
+          const std::string docHash = (primaryMethod == DocumentMatchMethod::FILENAME)
+                                          ? KOReaderDocumentId::calculateFromFilename(epub->getPath())
+                                          : KOReaderDocumentId::calculate(epub->getPath());
+          bool pulledJump = false;
+          if (docHash.empty()) {
+            showMsg("Errore hash libro", 2000);
+          } else if (isPush) {
+            showMsg("PUSH in corso...", 0);
+            const CrossPointPosition localPos = getCurrentPosition();
+            SavedProgressPosition koPos{};
+            {
+              GfxRenderer::FrameBufferLoan loan(renderer);
+              koPos = ProgressMapper::toSavedProgress(epub, localPos);
+            }
+            KOReaderProgress progress;
+            progress.document = docHash;
+            progress.progress = koPos.xpath;
+            progress.percentage = koPos.percentage;
+            if (KOREADER_STORE.supportsRichProgress()) {
+              KOReaderRichPosition rp;
+              const float pct = std::clamp(koPos.percentage, 0.0f, 1.0f);
+              rp.pctQ = static_cast<uint32_t>(pct * 1000000.0f + 0.5f);
+              rp.spineIndex = static_cast<uint16_t>(std::max(0, localPos.spineIndex));
+              rp.pageNumber = static_cast<uint16_t>(std::max(0, localPos.pageNumber));
+              rp.totalPages = static_cast<uint16_t>(std::max(1, section ? section->estimatedTotalPages() : 1));
+              if (localPos.hasParagraphIndex) {
+                rp.paragraphIndex = localPos.paragraphIndex;
+              }
+              rp.xpath = koPos.xpath;
+              progress.position = std::move(rp);
+            }
+            if (KOREADER_STORE.getSendMetadata() || KOREADER_STORE.supportsRichProgress()) {
+              KOReaderMetadata meta;
+              const std::string& epubPath = epub->getPath();
+              const auto lastSlash = epubPath.rfind('/');
+              meta.filename = (lastSlash != std::string::npos) ? epubPath.substr(lastSlash + 1) : epubPath;
+              meta.title = epub->getTitle();
+              meta.authors = epub->getAuthor();
+              if (KOREADER_STORE.supportsExtendedMetadata()) {
+                Epub::SyncMetadata syncMetadata;
+                if (epub->loadSyncMetadata(syncMetadata)) {
+                  meta.isbn = std::move(syncMetadata.isbn);
+                  meta.asin = std::move(syncMetadata.asin);
+                  meta.series = std::move(syncMetadata.series);
+                  meta.seriesIndex = syncMetadata.seriesIndex;
+                }
+              }
+              Storage.readFileToString("KOSync", epubPath + ".meta.json", 2 * 1024, meta.extraJson);
+              progress.metadata = std::move(meta);
+            }
+            KOReaderSyncClient::Error err;
+            {
+              WifiPowerSaveGuard psGuard;
+              err = KOReaderSyncClient::updateProgress(progress);
+            }
+            if (err == KOReaderSyncClient::OK) {
+              core_status::setBookSyncState(1);
+              char okBuf[40];
+              snprintf(okBuf, sizeof(okBuf), "PUSH ok: %d%%",
+                       clampPercent(static_cast<int>(koPos.percentage * 100.0f + 0.5f)));
+              showMsg(okBuf, 1600);
+            } else {
+              char errBuf[72];
+              snprintf(errBuf, sizeof(errBuf), "PUSH err %d: %s", KOReaderSyncClient::lastHttpCode,
+                       KOReaderSyncClient::errorString(err));
+              showMsg(errBuf, 2200);
+            }
+          } else {
+            showMsg("PULL in corso...", 0);
+            KOReaderProgress remote{};
+            KOReaderSyncClient::Error err;
+            {
+              WifiPowerSaveGuard psGuard;
+              err = KOReaderSyncClient::getProgress(docHash, remote);
+              if (err == KOReaderSyncClient::NOT_FOUND) {
+                const std::string altHash = (primaryMethod == DocumentMatchMethod::FILENAME)
+                                                ? KOReaderDocumentId::calculate(epub->getPath())
+                                                : KOReaderDocumentId::calculateFromFilename(epub->getPath());
+                if (!altHash.empty() && altHash != docHash) {
+                  err = KOReaderSyncClient::getProgress(altHash, remote);
+                }
+              }
+            }
+            if (err == KOReaderSyncClient::OK) {
+              const CrossPointPosition localPos = getCurrentPosition();
+              const SavedProgressPosition koPos = {remote.progress, remote.percentage};
+              CrossPointPosition mapped{};
+              {
+                GfxRenderer::FrameBufferLoan loan(renderer);
+                mapped = ProgressMapper::toCrossPoint(epub, koPos, renderer, localPos.spineIndex, localPos.totalPages);
+                if (!mapped.hasVisibleTextOffset && remote.position.has_value()) {
+                  const bool sameXPath = (remote.position->xpath == remote.progress);
+                  if (const auto rich = ProgressMapper::fromRichPosition(epub, *remote.position, renderer, sameXPath)) {
+                    mapped = *rich;
+                  }
+                }
+              }
+              core_status::setBookSyncState(1);
+              char okBuf[40];
+              snprintf(okBuf, sizeof(okBuf), "PULL ok: %d%%",
+                       clampPercent(static_cast<int>(remote.percentage * 100.0f + 0.5f)));
+              showMsg(okBuf, 1400);
+              if (mapped.spineIndex >= 0 && mapped.spineIndex < epub->getSpineItemsCount()) {
+                RenderLock lock;
+                clearDeferredReposition();
+                currentSpineIndex = mapped.spineIndex;
+                nextPageNumber = std::max(0, mapped.pageNumber);
+                if (mapped.hasVisibleTextOffset) {
+                  pendingOffsetJump = mapped.visibleTextOffset;
+                }
+                section.reset();
+              } else {
+                jumpToPercent(clampPercent(static_cast<int>(remote.percentage * 100.0f + 0.5f)));
+              }
+              pulledJump = true;
+            } else if (err == KOReaderSyncClient::NOT_FOUND) {
+              showMsg("Nessun progresso remoto", 2000);
+            } else {
+              char errBuf[64];
+              snprintf(errBuf, sizeof(errBuf), "PULL errore: %s", KOReaderSyncClient::errorString(err));
+              showMsg(errBuf, 2200);
+            }
+          }
+
+          if (startedRadio) {
+            WiFi.disconnect(true);
+            esp_wifi_stop();
+          }
+          if (pulledJump) {
+            closeOverlayToPage();
+            requestUpdate();
+          } else {
+            fastRedraw();
+          }
+          return;
+        }
+#endif
         focusedTool = routed.value;
         openOverlay(toolOverlay(focusedTool));
         return;

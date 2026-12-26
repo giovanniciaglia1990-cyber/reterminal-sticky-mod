@@ -679,7 +679,9 @@ void enterDeepSleep(bool fromTimeout = false, bool unattended = false) {
       if (connected) {
         core_status::ScopedSync syncGuard;
         if (snap.valid) {
-          const std::string docHash = KOReaderDocumentId::calculate(snap.epubPath);
+          const std::string docHash = (KOREADER_STORE.getMatchMethod() == DocumentMatchMethod::FILENAME)
+                                          ? KOReaderDocumentId::calculateFromFilename(snap.epubPath)
+                                          : KOReaderDocumentId::calculate(snap.epubPath);
           if (!docHash.empty()) {
             KOReaderProgress progress;
             progress.document = docHash;
