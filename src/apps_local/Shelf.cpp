@@ -19,6 +19,7 @@
 #include "chitarra/ChitarraActivity.h"
 #include "connectfour/ConnectFourActivity.h"
 #include "connections/ConnectionsActivity.h"
+#include "crittofrase/CrittofraseActivity.h"
 #include "dungeon/DungeonActivity.h"
 #include "forehead/ForeheadActivity.h"
 #include "go/GoActivity.h"
@@ -89,6 +90,7 @@ constexpr shelf::Item kGames[] = {
     {"UNDERHAND", &icon_underhand_32, &UnderhandActivity::create},
     {"WORDLE", &icon_wordle_32, &WordleActivity::create},
     {"TRAIN TRACKS", &icon_traintracks_32, &TrainTracksActivity::create},
+    {"CRITTOFRASE", &icon_wordle_32, &CrittofraseActivity::create},
 };
 constexpr shelf::Item kApps[] = {
     {"STUDY", &icon_study_32, &StudyActivity::create},
@@ -293,7 +295,10 @@ void seedDefaultHiddenIfMissing() {
   // Tutti i giochi/app nativi di CrossPlay restano installati e riattivabili dal chooser.
   for (int i = 0; i < static_cast<int>(sizeof(kGames) / sizeof(shelf::Item)); ++i) {
     const char* title = kGames[i].title;
-    if (strcasecmp(title, "SUDOKU") == 0 || strcasecmp(title, "WORDLE") == 0) continue;
+    if (strcasecmp(title, "SUDOKU") == 0 || strcasecmp(title, "WORDLE") == 0 ||
+        strcasecmp(title, "CRITTOFRASE") == 0) {
+      continue;
+    }
     hiddenItems.set(title, true);
   }
   for (int i = 0; i < static_cast<int>(sizeof(kApps) / sizeof(shelf::Item)); ++i) {
