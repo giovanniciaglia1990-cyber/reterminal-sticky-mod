@@ -21,7 +21,7 @@ void check(bool cond, const char* msg) {
 
 void testDatabaseAndWrapping() {
   check(kPhraseCount >= 100, "at least 100 phrases");
-  check(kPhraseCount == 120, "exactly 120 phrases");
+  check(kPhraseCount == 150, "exactly 150 phrases");
 
   for (size_t i = 0; i < kPhraseCount; ++i) {
     const auto& p = kPhrases[i];

@@ -123,5 +123,41 @@
   {"id": 117, "category": "Storia", "text": "ATENE FU LA CULLA DELLA DEMOCRAZIA", "par": 6},
   {"id": 118, "category": "Storia", "text": "MARCO POLO VIAGGIÒ LUNGO LA VIA DELLA SETA", "par": 7},
   {"id": 119, "category": "Storia", "text": "L'UNITÀ D'ITALIA NACQUE NEL MILLEOTTOCENTO", "par": 7},
-  {"id": 120, "category": "Storia", "text": "CHI DIMENTICA LA STORIA LA RIPETE", "par": 6}
+  {"id": 120, "category": "Storia", "text": "CHI DIMENTICA LA STORIA LA RIPETE", "par": 6},
+
+  {"id": 121, "category": "Scienza", "text": "IL CUORE BATTE SENZA MAI FERMARSI", "par": 6},
+  {"id": 122, "category": "Scienza", "text": "LE STELLE NASCONO NELLE NEBULOSE", "par": 6},
+  {"id": 123, "category": "Scienza", "text": "IL GHIACCIO GALLEGGIA SULL'ACQUA", "par": 6},
+  {"id": 124, "category": "Scienza", "text": "OGNI FIORE SEGUE LA LUCE DEL SOLE", "par": 6},
+  {"id": 125, "category": "Scienza", "text": "IL VENTO MUOVE LE NUVOLE IN CIELO", "par": 6},
+
+  {"id": 126, "category": "Modi di dire", "text": "CHI TROVA UN AMICO TROVA UN TESORO", "par": 6},
+  {"id": 127, "category": "Modi di dire", "text": "L'UNIONE FA SEMPRE LA FORZA VERA", "par": 6},
+  {"id": 128, "category": "Modi di dire", "text": "OGNI LASCIATA È PERSA PER SEMPRE", "par": 6},
+  {"id": 129, "category": "Modi di dire", "text": "CHI LA DURA LA VINCE ALLA FINE", "par": 5},
+  {"id": 130, "category": "Modi di dire", "text": "TRA I DUE LITIGANTI IL TERZO GODE", "par": 6},
+
+  {"id": 131, "category": "Cinema", "text": "LA MAGIA DEL GRANDE SCHERMO AL BUIO", "par": 6},
+  {"id": 132, "category": "Cinema", "text": "SI SPENGONO LE LUCI E INIZIA IL FILM", "par": 6},
+  {"id": 133, "category": "Cinema", "text": "UN BACIO SOTTO LA PIOGGIA A PARIGI", "par": 6},
+  {"id": 134, "category": "Cinema", "text": "TORNERÒ PRESTO, PROMESSA DA CYBORG!", "par": 6},
+  {"id": 135, "category": "Cinema", "text": "QUESTO È L'INIZIO DI UNA BELLA AMICIZIA", "par": 6},
+
+  {"id": 136, "category": "Letteratura", "text": "LA BELLEZZA SALVERÀ IL MONDO INTERO", "par": 6},
+  {"id": 137, "category": "Letteratura", "text": "CONSIDERATE LA VOSTRA SEMENZA UMANA", "par": 6},
+  {"id": 138, "category": "Letteratura", "text": "TUTTI PER UNO E UNO PER TUTTI NOI!", "par": 6},
+  {"id": 139, "category": "Letteratura", "text": "UN LIBRO È UN GIARDINO IN TASCA", "par": 5},
+  {"id": 140, "category": "Letteratura", "text": "LA PENNA FERISCE PIÙ DELLA SPADA", "par": 6},
+
+  {"id": 141, "category": "Tecnologia", "text": "LA FIBRA OTTICA PORTA SEGNALI DI LUCE", "par": 6},
+  {"id": 142, "category": "Tecnologia", "text": "OGNI SENSORE MISURA IL MONDO REALE", "par": 6},
+  {"id": 143, "category": "Tecnologia", "text": "UNA PASSWORD LUNGA PROTEGGE L'ACCOUNT", "par": 6},
+  {"id": 144, "category": "Tecnologia", "text": "IL SATELLITE ORBITA INTORNO ALLA TERRA", "par": 6},
+  {"id": 145, "category": "Tecnologia", "text": "LO SCHERMO TOUCH RISPONDE AL TOCCO", "par": 6},
+
+  {"id": 146, "category": "Storia", "text": "VENEZIA DOMINÒ I MARI PER SECOLI", "par": 6},
+  {"id": 147, "category": "Storia", "text": "LA MAGNA CARTA LIMITÒ IL POTERE DEL RE", "par": 6},
+  {"id": 148, "category": "Storia", "text": "GUTENBERG INVENTÒ I CARATTERI MOBILI", "par": 6},
+  {"id": 149, "category": "Storia", "text": "L'UOMO SBARCÒ SULLA LUNA NEL SESSANTANOVE", "par": 7},
+  {"id": 150, "category": "Storia", "text": "MICHELANGELO SCOLPÌ IL DAVID IN MARMO", "par": 6}
 ]

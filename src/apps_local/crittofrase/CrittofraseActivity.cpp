@@ -55,6 +55,22 @@ void CrittofraseActivity::loadStats() {
   char buf[1024] = {};
   if (Storage.readFileToBuffer(kStatsPath, buf, sizeof(buf)) == 0) return;
   cf::unpackStats(buf, game_.stats());
+
+  // Pulizia una tantum richiesta dall'utente: rimuove il primo record Standard da 28%.
+  constexpr char kPruneMarker[] = "/.crosspoint/crittofrase_prune28.done";
+  if (!Storage.exists(kPruneMarker)) {
+    auto& st = game_.stats();
+    constexpr int kStd = static_cast<int>(cf::Difficulty::Standard);
+    if (st.recordCount[kStd] > 0 && st.records[kStd][0].discoveredPct == 28) {
+      for (int i = 1; i < st.recordCount[kStd]; ++i) {
+        st.records[kStd][i - 1] = st.records[kStd][i];
+      }
+      --st.recordCount[kStd];
+      st.records[kStd][st.recordCount[kStd]] = cf::RecordEntry{};
+      saveStats();
+    }
+    Storage.writeFile(kPruneMarker, String("1"));
+  }
 }
 
 void CrittofraseActivity::saveStats() {

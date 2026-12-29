@@ -504,9 +504,9 @@ ScreenLayout buildMenu(toybox::Screen& screen, const Game& game) {
 
   // 3 selettori difficolta squadrati (con radio 20x20 stile Sudoku)
   const Difficulty diffs[3] = {Difficulty::Relax, Difficulty::Standard, Difficulty::Shannon};
-  const int16_t cardH = 76;
-  const int16_t cardGap = 12;
-  const int16_t cardsTop = static_cast<int16_t>(subRect.y + 30);
+  const int16_t cardH = 72;
+  const int16_t cardGap = 10;
+  const int16_t cardsTop = static_cast<int16_t>(subRect.y + 28);
 
   for (int i = 0; i < 3; ++i) {
     const DifficultyConfig cfg = crittofrase::configFor(diffs[i]);
@@ -519,7 +519,7 @@ ScreenLayout buildMenu(toybox::Screen& screen, const Game& game) {
     target.stroke(card, kBlack, 3, 0);
 
     const fui::Color fg = sel ? fui::Color::White : fui::Color::Black;
-    drawLeftText(target, fui::makeRect(static_cast<int16_t>(card.x + 14), static_cast<int16_t>(card.y + 10),
+    drawLeftText(target, fui::makeRect(static_cast<int16_t>(card.x + 14), static_cast<int16_t>(card.y + 8),
                                        static_cast<int16_t>(card.width - 64), 28),
                  cfg.name, toybox::kUiFont, fg);
     const char* const menuSummaries[3] = {
@@ -527,7 +527,7 @@ ScreenLayout buildMenu(toybox::Screen& screen, const Game& game) {
         "5 Vite · 0 Bit · Voc. $2",
         "4 Vite · 0 Bit · Voc. $2 · Cat. nasc.",
     };
-    drawLeftText(target, fui::makeRect(static_cast<int16_t>(card.x + 14), static_cast<int16_t>(card.y + 42),
+    drawLeftText(target, fui::makeRect(static_cast<int16_t>(card.x + 14), static_cast<int16_t>(card.y + 39),
                                        static_cast<int16_t>(card.width - 52), 24),
                  menuSummaries[i], toybox::kTileFont, fg);
 
@@ -548,21 +548,21 @@ ScreenLayout buildMenu(toybox::Screen& screen, const Game& game) {
 
   // Linea divisoria Toybox + card RECORD TOP 10 squadrata
   const auto& st = game.stats();
-  const int16_t ruleY = static_cast<int16_t>(cardsTop + 3 * (cardH + cardGap) + 6);
+  const int16_t ruleY = static_cast<int16_t>(cardsTop + 3 * (cardH + cardGap) + 4);
   target.fill(fui::makeRect(contentX, ruleY, contentW, 3), kBlack, 0);
 
-  const int16_t recTop = static_cast<int16_t>(ruleY + 14);
-  const int16_t recH = 92;
+  const int16_t recTop = static_cast<int16_t>(ruleY + 12);
+  const int16_t recH = 82;
   const fui::Rect recRect = fui::makeRect(contentX, recTop, contentW, recH);
   layout.menuRecordsRect = recRect;
   const bool recFocused = (game.menuFocus() == 3);
   target.fill(recRect, recFocused ? kBlack : kWhite, 0);
   target.stroke(recRect, kBlack, 3, 0);
   const fui::Color recFg = recFocused ? fui::Color::White : fui::Color::Black;
-  drawLeftText(target, fui::makeRect(static_cast<int16_t>(recRect.x + 14), static_cast<int16_t>(recRect.y + 12),
+  drawLeftText(target, fui::makeRect(static_cast<int16_t>(recRect.x + 14), static_cast<int16_t>(recRect.y + 10),
                                      static_cast<int16_t>(recRect.width - 110), 28),
                "RECORD TOP 10", toybox::kUiFont, recFg);
-  drawRightText(target, fui::makeRect(static_cast<int16_t>(recRect.x + 14), static_cast<int16_t>(recRect.y + 12),
+  drawRightText(target, fui::makeRect(static_cast<int16_t>(recRect.x + 14), static_cast<int16_t>(recRect.y + 10),
                                       static_cast<int16_t>(recRect.width - 28), 28),
                 "APRI >", toybox::kTileFont, recFg);
 
@@ -570,10 +570,33 @@ ScreenLayout buildMenu(toybox::Screen& screen, const Game& game) {
   std::snprintf(statsBuf, sizeof(statsBuf), "PARTITE: %lu  |  VINTE: %lu  |  SERIE: %lu",
                 static_cast<unsigned long>(st.played), static_cast<unsigned long>(st.won),
                 static_cast<unsigned long>(st.bestStreak));
-  drawLeftText(target, fui::makeRect(static_cast<int16_t>(recRect.x + 14), static_cast<int16_t>(recRect.y + 48),
+  drawLeftText(target, fui::makeRect(static_cast<int16_t>(recRect.x + 14), static_cast<int16_t>(recRect.y + 44),
                                      static_cast<int16_t>(recRect.width - 28), 26),
                statsBuf, toybox::kTileFont, recFg);
   frame.hit(recRect, ActionOpenRecords, 0);
+
+  // Card informativa ARCHIVIO FRASI (usate / disponibili su 120)
+  const int16_t archTop = static_cast<int16_t>(recTop + recH + 12);
+  const int16_t archH = 78;
+  const fui::Rect archRect = fui::makeRect(contentX, archTop, contentW, archH);
+  target.fill(archRect, kWhite, 0);
+  target.stroke(archRect, kBlack, 3, 0);
+  const unsigned long totalPhrases = static_cast<unsigned long>(crittofrase::kPhraseCount);
+  const unsigned long usedUnique = std::min<unsigned long>(static_cast<unsigned long>(st.played), totalPhrases);
+  const unsigned long availPhrases = totalPhrases - usedUnique;
+  char ratioBuf[24];
+  std::snprintf(ratioBuf, sizeof(ratioBuf), "%lu / %lu", usedUnique, totalPhrases);
+  drawLeftText(target, fui::makeRect(static_cast<int16_t>(archRect.x + 14), static_cast<int16_t>(archRect.y + 10),
+                                     static_cast<int16_t>(archRect.width - 120), 28),
+               "ARCHIVIO FRASI", toybox::kUiFont, fui::Color::Black);
+  drawRightText(target, fui::makeRect(static_cast<int16_t>(archRect.x + 14), static_cast<int16_t>(archRect.y + 10),
+                                      static_cast<int16_t>(archRect.width - 28), 28),
+                ratioBuf, toybox::kTileFont, fui::Color::Black);
+  char archBuf[64];
+  std::snprintf(archBuf, sizeof(archBuf), "USATE: %lu   |   DISPONIBILI: %lu", usedUnique, availPhrases);
+  drawLeftText(target, fui::makeRect(static_cast<int16_t>(archRect.x + 14), static_cast<int16_t>(archRect.y + 42),
+                                     static_cast<int16_t>(archRect.width - 28), 26),
+               archBuf, toybox::kTileFont, fui::Color::Black);
 
   // [GIOCA] CTA squadrato (sopra fascia swipe Home)
   const int16_t playH = 58;
@@ -661,7 +684,8 @@ ScreenLayout buildRecords(toybox::Screen& screen, const Game& game) {
 
     char rankBuf[8];
     std::snprintf(rankBuf, sizeof(rankBuf), "#%d", i + 1);
-    drawCenteredText(target, fui::makeRect(contentX, ry, 48, rowH), rankBuf, toybox::kUiFont, fui::Color::Black);
+    drawCenteredText(target, fui::makeRect(static_cast<int16_t>(contentX + 4), ry, 48, rowH), rankBuf,
+                     toybox::kUiFont, fui::Color::Black);
 
     if (has) {
       const auto& r = st.records[activeTab][i];
