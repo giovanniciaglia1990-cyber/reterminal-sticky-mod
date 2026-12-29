@@ -90,7 +90,7 @@ constexpr shelf::Item kGames[] = {
     {"UNDERHAND", &icon_underhand_32, &UnderhandActivity::create},
     {"WORDLE", &icon_wordle_32, &WordleActivity::create},
     {"TRAIN TRACKS", &icon_traintracks_32, &TrainTracksActivity::create},
-    {"CRITTOFRASE", &icon_wordle_32, &CrittofraseActivity::create},
+    {"RUOTATORE", &icon_wordle_32, &CrittofraseActivity::create},
 };
 constexpr shelf::Item kApps[] = {
     {"STUDY", &icon_study_32, &StudyActivity::create},
@@ -296,7 +296,7 @@ void seedDefaultHiddenIfMissing() {
   for (int i = 0; i < static_cast<int>(sizeof(kGames) / sizeof(shelf::Item)); ++i) {
     const char* title = kGames[i].title;
     if (strcasecmp(title, "SUDOKU") == 0 || strcasecmp(title, "WORDLE") == 0 ||
-        strcasecmp(title, "CRITTOFRASE") == 0) {
+        strcasecmp(title, "RUOTATORE") == 0) {
       continue;
     }
     hiddenItems.set(title, true);

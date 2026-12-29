@@ -10,7 +10,7 @@
 class CrittofraseActivity final : public Activity {
  public:
   CrittofraseActivity(GfxRenderer& renderer, MappedInputManager& mappedInput)
-      : Activity("Crittofrase", renderer, mappedInput) {}
+      : Activity("Ruotatore", renderer, mappedInput) {}
   ~CrittofraseActivity() override = default;
 
   static std::unique_ptr<Activity> create(GfxRenderer& renderer, MappedInputManager& mappedInput);

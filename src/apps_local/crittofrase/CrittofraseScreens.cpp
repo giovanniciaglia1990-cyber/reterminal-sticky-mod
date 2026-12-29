@@ -97,15 +97,15 @@ void drawCursorRing(fui::DrawTarget& target, const fui::Rect& r, bool overFilled
   if (overFilled) {
     target.stroke(fui::makeRect(static_cast<int16_t>(r.x - 1), static_cast<int16_t>(r.y - 1),
                                 static_cast<int16_t>(r.width + 2), static_cast<int16_t>(r.height + 2)),
-                  kWhite, 2, 4);
+                  kWhite, 2, 0);
   }
-  target.stroke(outer, kBlack, 3, 5);
+  target.stroke(outer, kBlack, 3, 0);
 }
 
 void drawBandCursorRing(fui::DrawTarget& target, const fui::Rect& r) {
   const fui::Rect outer = fui::makeRect(static_cast<int16_t>(r.x - 3), static_cast<int16_t>(r.y - 3),
                                         static_cast<int16_t>(r.width + 6), static_cast<int16_t>(r.height + 6));
-  target.stroke(outer, kWhite, 2, 5);
+  target.stroke(outer, kWhite, 2, 0);
 }
 
 void uppercaseAscii(const char* src, char* dst, size_t cap) {
@@ -126,15 +126,15 @@ void uppercaseAscii(const char* src, char* dst, size_t cap) {
 void drawActionButton(fui::DrawTarget& target, const fui::Rect& box, const char* label, bool primary, bool enabled,
                       bool focused) {
   if (!enabled) {
-    target.fill(box, kLightGray, 6);
-    target.stroke(box, kBlack, 1, 6);
+    target.fill(box, kLightGray, 0);
+    target.stroke(box, kBlack, 2, 0);
     drawCenteredText(target, box, label, toybox::kUiFont, fui::Color::Black);
   } else if (primary) {
-    target.fill(box, kBlack, 6);
+    target.fill(box, kBlack, 0);
     drawCenteredText(target, box, label, toybox::kUiFont, fui::Color::White);
   } else {
-    target.fill(box, kWhite, 6);
-    target.stroke(box, kBlack, 2, 6);
+    target.fill(box, kWhite, 0);
+    target.stroke(box, kBlack, 3, 0);
     drawCenteredText(target, box, label, toybox::kUiFont, fui::Color::Black);
   }
   if (focused) {
@@ -142,28 +142,28 @@ void drawActionButton(fui::DrawTarget& target, const fui::Rect& box, const char*
   }
 }
 
-void drawHeaderBand(fui::Frame& frame, const fui::Rect& area, const Game& game, ScreenLayout& layout) {
+void drawHeaderBand(auto& frame, const fui::Rect& area, const Game& game, ScreenLayout& layout) {
   auto& target = frame.target();
-  const int16_t bandH = 66;
+  const int16_t bandH = 60;
   const fui::Rect band = fui::makeRect(area.x, area.y, area.width, bandH);
   target.fill(band, kBlack);
 
-  // Left: Category or Shannon unlock chip
-  const int16_t pad = 12;
+  // Left: Category or Shannon unlock chip (square Sudoku style)
+  const int16_t pad = 16;
   if (!game.categoryUnlocked()) {
-    const int16_t chipW = std::min<int16_t>(210, static_cast<int16_t>(area.width / 2 - 8));
-    const fui::Rect chip = fui::makeRect(static_cast<int16_t>(band.x + pad), static_cast<int16_t>(band.y + 13), chipW, 40);
+    const int16_t chipW = std::min<int16_t>(196, static_cast<int16_t>(area.width / 2 - 12));
+    const fui::Rect chip = fui::makeRect(static_cast<int16_t>(band.x + pad), static_cast<int16_t>(band.y + 10), chipW, 40);
     layout.headerUnlockRect = chip;
     layout.hasHeaderUnlock = true;
 
     const bool canBuy = game.canUnlockCategory();
     if (canBuy) {
-      target.fill(chip, kWhite, 5);
-      drawCenteredText(target, chip, "CATEGORIA: 2B", toybox::kUiFont, fui::Color::Black);
+      target.fill(chip, kWhite, 0);
+      drawCenteredText(target, chip, "CATEGORIA: $2", toybox::kUiFont, fui::Color::Black);
     } else {
-      target.fill(chip, kBlack, 5);
-      target.stroke(chip, kWhite, 1, 5);
-      drawCenteredText(target, chip, "CAT: 2 BIT", toybox::kUiFont, fui::Color::White);
+      target.fill(chip, kBlack, 0);
+      target.stroke(chip, kWhite, 2, 0);
+      drawCenteredText(target, chip, "CAT: $2", toybox::kUiFont, fui::Color::White);
     }
     if (game.phase() == Phase::Exploration && game.cursorRow() == -1) {
       drawBandCursorRing(target, chip);
@@ -180,7 +180,7 @@ void drawHeaderBand(fui::Frame& frame, const fui::Rect& area, const Game& game, 
   // Right: Bit counter + Hearts
   char bitBuf[16];
   std::snprintf(bitBuf, sizeof(bitBuf), "BIT:%d", game.bitCount());
-  const int16_t bitW = 80;
+  const int16_t bitW = 76;
   const fui::Rect bitRect = fui::makeRect(static_cast<int16_t>(band.x + band.width - pad - bitW), band.y, bitW, bandH);
   drawRightText(target, bitRect, bitBuf, toybox::kUiFont, fui::Color::White);
 
@@ -197,10 +197,11 @@ void drawHeaderBand(fui::Frame& frame, const fui::Rect& area, const Game& game, 
   }
 }
 
-void drawPhraseBoard(fui::Frame& frame, const fui::Rect& boardRect, const Game& game, ScreenLayout& layout) {
+void drawPhraseBoard(auto& frame, const fui::Rect& boardRect, const Game& game, ScreenLayout& layout) {
   auto& target = frame.target();
-  target.fill(boardRect, kWhite, 6);
-  target.stroke(boardRect, kBlack, (game.phase() == Phase::AllIn) ? 3 : 1, 6);
+  // Crisp square 4px frame matching Sudoku 9x9 grid border
+  target.fill(boardRect, kWhite, 0);
+  target.stroke(boardRect, kBlack, (game.phase() == Phase::AllIn) ? 4 : 3, 0);
 
   const int maxCols = 14;
   WrappedLine lines[crittofrase::kMaxWrappedLines];
@@ -237,7 +238,7 @@ void drawPhraseBoard(fui::Frame& frame, const fui::Rect& boardRect, const Game& 
 
       if (cell.baseLetter == 0) {
         // Punctuation / apostrophe: always visible, no underline
-        drawCenteredText(target, tile, cell.utf8, toybox::kTileFont, fui::Color::Black);
+        drawCenteredText(target, tile, cell.utf8, toybox::kUiFont, fui::Color::Black);
         continue;
       }
 
@@ -245,9 +246,9 @@ void drawPhraseBoard(fui::Frame& frame, const fui::Rect& boardRect, const Game& 
       const bool isActiveAllIn = isAllIn && (idx == game.allInCursor());
 
       if (cell.revealed) {
-        target.fill(tile, kWhite, 3);
+        target.fill(tile, kWhite, 0);
         drawCenteredText(target, fui::makeRect(x, y, cellW, static_cast<int16_t>(rowH - 8)), cell.utf8,
-                         toybox::kTileFont, fui::Color::Black);
+                         toybox::kUiFont, fui::Color::Black);
         target.fill(fui::makeRect(static_cast<int16_t>(x + 2), static_cast<int16_t>(y + rowH - 7),
                                   static_cast<int16_t>(cellW - 4), 3),
                     kBlack);
@@ -255,10 +256,10 @@ void drawPhraseBoard(fui::Frame& frame, const fui::Rect& boardRect, const Game& 
         // Unrevealed editable slot in ALL_IN
         char draftBuf[2] = {cell.draftLetter, '\0'};
         if (isActiveAllIn) {
-          target.fill(tile, kBlack, 4);
+          target.fill(tile, kBlack, 0);
           if (cell.draftLetter != 0) {
             drawCenteredText(target, fui::makeRect(x, y, cellW, static_cast<int16_t>(rowH - 8)), draftBuf,
-                             toybox::kTileFont, fui::Color::White);
+                             toybox::kUiFont, fui::Color::White);
           } else {
             target.fill(fui::makeRect(static_cast<int16_t>(x + 5), static_cast<int16_t>(y + rowH - 8),
                                       static_cast<int16_t>(cellW - 10), 4),
@@ -268,7 +269,7 @@ void drawPhraseBoard(fui::Frame& frame, const fui::Rect& boardRect, const Game& 
           // Minimal ALL_IN slot: no redundant outer box, just a crisp underline (and drafted letter if typed).
           if (cell.draftLetter != 0) {
             drawCenteredText(target, fui::makeRect(x, y, cellW, static_cast<int16_t>(rowH - 8)), draftBuf,
-                             toybox::kTileFont, fui::Color::Black);
+                             toybox::kUiFont, fui::Color::Black);
           }
           target.fill(fui::makeRect(static_cast<int16_t>(x + 2), static_cast<int16_t>(y + rowH - 7),
                                     static_cast<int16_t>(cellW - 4), 4),
@@ -290,10 +291,34 @@ void drawPhraseBoard(fui::Frame& frame, const fui::Rect& boardRect, const Game& 
   }
 }
 
+// Crisp 1-bit micro glyphs (5x7) for "$1" / "$2" (~25% smaller than 11pt text, identical across all difficulties).
+void drawMicroBitmap(fui::DrawTarget& target, int16_t ox, int16_t oy, const uint8_t rows[7], int16_t width,
+                     const fui::Paint& paint) {
+  for (int16_t r = 0; r < 7; ++r) {
+    for (int16_t c = 0; c < width; ++c) {
+      if (rows[r] & (1u << (width - 1 - c))) {
+        target.fill(fui::makeRect(static_cast<int16_t>(ox + c), static_cast<int16_t>(oy + r), 1, 1), paint);
+      }
+    }
+  }
+}
+
+void drawMicroCost(fui::DrawTarget& target, const fui::Rect& band, int cost, const fui::Paint& paint) {
+  static constexpr uint8_t kDollar[7] = {0b00100, 0b01111, 0b10100, 0b01110, 0b00101, 0b11110, 0b00100};
+  static constexpr uint8_t kOne[7] = {0b0010, 0b0110, 0b0010, 0b0010, 0b0010, 0b0010, 0b1111};
+  static constexpr uint8_t kTwo[7] = {0b01110, 0b10001, 0b00001, 0b00110, 0b01000, 0b10000, 0b11111};
+  const int16_t digitW = (cost == 1) ? 4 : 5;
+  const int16_t totalW = static_cast<int16_t>(5 + 2 + digitW);
+  const int16_t ox = static_cast<int16_t>(band.x + (band.width - totalW) / 2);
+  const int16_t oy = static_cast<int16_t>(band.y + (band.height - 7) / 2);
+  drawMicroBitmap(target, ox, oy, kDollar, 5, paint);
+  drawMicroBitmap(target, static_cast<int16_t>(ox + 7), oy, (cost == 1) ? kOne : kTwo, digitW, paint);
+}
+
 void drawKeyboardKey(fui::DrawTarget& target, const fui::Rect& box, char letter, KeyVisualState state, bool isVowelKey,
                      int vowelCost, bool showCost) {
   char buf[2] = {letter, '\0'};
-  const int16_t footerH = 14;
+  const int16_t footerH = 11;
   const fui::Rect letterArea = (isVowelKey && showCost)
                                    ? fui::makeRect(box.x, static_cast<int16_t>(box.y + 1), box.width,
                                                    static_cast<int16_t>(box.height - footerH - 1))
@@ -304,31 +329,27 @@ void drawKeyboardKey(fui::DrawTarget& target, const fui::Rect& box, char letter,
 
   switch (state) {
     case KeyVisualState::Available:
-      target.fill(box, kWhite, 6);
-      target.stroke(box, kBlack, isVowelKey ? 2 : 1, 6);
+      target.fill(box, kWhite, 0);
+      target.stroke(box, kBlack, 3, 0);
       drawCenteredText(target, letterArea, buf, toybox::kUiFont, fui::Color::Black);
       if (isVowelKey && showCost) {
-        char costBuf[8];
-        std::snprintf(costBuf, sizeof(costBuf), "%d BIT", vowelCost);
-        target.fill(footerBand, kBlack, 3);
-        drawCenteredText(target, footerBand, costBuf, toybox::kTileFont, fui::Color::White);
+        target.fill(footerBand, kBlack, 0);
+        drawMicroCost(target, footerBand, vowelCost, kWhite);
       }
       break;
     case KeyVisualState::Present:
-      target.fill(box, kBlack, 6);
+      target.fill(box, kBlack, 0);
       drawCenteredText(target, box, buf, toybox::kUiFont, fui::Color::White);
       if (isVowelKey) {
-        // Subtle short underline marks vowels cleanly without corner clutter
-        target.fill(fui::makeRect(static_cast<int16_t>(box.x + 16), static_cast<int16_t>(box.y + box.height - 9),
-                                  static_cast<int16_t>(box.width - 32), 2),
+        target.fill(fui::makeRect(static_cast<int16_t>(box.x + 14), static_cast<int16_t>(box.y + box.height - 8),
+                                  static_cast<int16_t>(box.width - 28), 2),
                     kWhite);
       }
       break;
     case KeyVisualState::Absent:
-      target.fill(box, kLightGray, 6);
-      target.stroke(box, kBlack, 1, 6);
+      target.fill(box, kLightGray, 0);
+      target.stroke(box, kBlack, 2, 0);
       drawCenteredText(target, box, buf, toybox::kUiFont, fui::Color::Black);
-      // Clean thin diagonal slash across the key
       {
         const int steps = 12;
         const int16_t x0 = static_cast<int16_t>(box.x + 10);
@@ -343,21 +364,20 @@ void drawKeyboardKey(fui::DrawTarget& target, const fui::Rect& box, char letter,
       }
       break;
     case KeyVisualState::Locked: {
-      target.fill(box, kLightGray, 6);
-      target.stroke(box, kBlack, 1, 6);
+      // Unified vowel cost graphic identical across all difficulties; light dither signals insufficient bits.
+      target.fill(box, kLightGray, 0);
+      target.stroke(box, kBlack, 2, 0);
       drawCenteredText(target, letterArea, buf, toybox::kUiFont, fui::Color::Black);
-      // Clean bottom strip explaining why the vowel is locked (no muddy micro-icon)
-      char lockBuf[8];
-      std::snprintf(lockBuf, sizeof(lockBuf), "%dB", vowelCost);
-      target.fill(footerBand, kWhite, 3);
-      target.stroke(footerBand, kBlack, 1, 3);
-      drawCenteredText(target, footerBand, lockBuf, toybox::kTileFont, fui::Color::Black);
+      if (isVowelKey && showCost) {
+        target.fill(footerBand, kBlack, 0);
+        drawMicroCost(target, footerBand, vowelCost, kWhite);
+      }
       break;
     }
   }
 }
 
-void drawKeyboardBand(fui::Frame& frame, const fui::Rect& kbArea, const Game& game, ScreenLayout& layout) {
+void drawKeyboardBand(auto& frame, const fui::Rect& kbArea, const Game& game, ScreenLayout& layout) {
   auto& target = frame.target();
   const int16_t gap = 6;
   const int16_t rowGap = 8;
@@ -399,10 +419,10 @@ void drawKeyboardBand(fui::Frame& frame, const fui::Rect& kbArea, const Game& ga
                                                   (crittofrase::kKeyboardRows - 1) * rowGap);
   frame.hit(fui::makeRect(kbArea.x, kbArea.y, kbArea.width, keysTotalH), ActionKey, 0);
 
-  // Draw D-Pad cursor ring in its own pass so adjacent keys never clip it
-  if (focusedFound) {
-    drawCursorRing(target, focusedRect, focusedFilled);
-  }
+  // Touch-first UI: omit persistent D-Pad focus ring on keyboard keys (no clutter on 'H').
+  (void)focusedFound;
+  (void)focusedRect;
+  (void)focusedFilled;
 
   // Action bar (row 4)
   const int16_t ay = static_cast<int16_t>(kbArea.y + crittofrase::kKeyboardRows * (keyH + rowGap));
@@ -414,8 +434,8 @@ void drawKeyboardBand(fui::Frame& frame, const fui::Rect& kbArea, const Game& ga
     frame.hit(btn, ActionEnterAllIn, 0);
   } else if (game.phase() == Phase::AllIn) {
     const int16_t gapA = 8;
-    const int16_t cancW = static_cast<int16_t>((kbArea.width - 2 * gapA) * 28 / 100);
-    const int16_t confW = static_cast<int16_t>((kbArea.width - 2 * gapA) * 44 / 100);
+    const int16_t cancW = static_cast<int16_t>((kbArea.width - 2 * gapA) * 25 / 100);
+    const int16_t confW = static_cast<int16_t>((kbArea.width - 2 * gapA) * 41 / 100);
     const int16_t annW = static_cast<int16_t>(kbArea.width - 2 * gapA - cancW - confW);
 
     const fui::Rect rCanc = fui::makeRect(kbArea.x, ay, cancW, actionH);
@@ -467,25 +487,26 @@ ScreenLayout buildMenu(toybox::Screen& screen, const Game& game) {
   auto& target = frame.target();
   const fui::Rect area = screen.frame().safeRect();
 
-  // Header
-  const int16_t bandH = 78;
+  // Header fisso nero Toybox (identico a Sudoku)
+  const int16_t bandH = 60;
   const fui::Rect band = fui::makeRect(area.x, area.y, area.width, bandH);
   target.fill(band, kBlack);
-  drawCenteredText(target, band, "CRITTOFRASE", toybox::kDisplayFont, fui::Color::White);
+  drawLeftText(target, fui::makeRect(static_cast<int16_t>(area.x + 16), area.y, 320, bandH), "RUOTATORE",
+               toybox::kDisplayFont, fui::Color::White);
 
   const int16_t margin = 16;
   const int16_t contentW = static_cast<int16_t>(area.width - 2 * margin);
   const int16_t contentX = static_cast<int16_t>(area.x + margin);
 
-  // Subtitle
-  const fui::Rect subRect = fui::makeRect(contentX, static_cast<int16_t>(band.y + bandH + 16), contentW, 26);
-  drawCenteredText(target, subRect, "SCEGLI DIFFICOLTA", toybox::kUiFont, fui::Color::Black);
+  // Titolo sezione Difficolta
+  const fui::Rect subRect = fui::makeRect(contentX, static_cast<int16_t>(band.y + bandH + 12), contentW, 24);
+  drawLeftText(target, subRect, "DIFFICOLTA", toybox::kTileFont, fui::Color::Black);
 
-  // 3 difficulty cards
+  // 3 selettori difficolta squadrati (con radio 20x20 stile Sudoku)
   const Difficulty diffs[3] = {Difficulty::Relax, Difficulty::Standard, Difficulty::Shannon};
-  const int16_t cardH = 92;
-  const int16_t cardGap = 14;
-  const int16_t cardsTop = static_cast<int16_t>(subRect.y + 38);
+  const int16_t cardH = 76;
+  const int16_t cardGap = 12;
+  const int16_t cardsTop = static_cast<int16_t>(subRect.y + 30);
 
   for (int i = 0; i < 3; ++i) {
     const DifficultyConfig cfg = crittofrase::configFor(diffs[i]);
@@ -494,25 +515,30 @@ ScreenLayout buildMenu(toybox::Screen& screen, const Game& game) {
     const fui::Rect card = fui::makeRect(contentX, static_cast<int16_t>(cardsTop + i * (cardH + cardGap)), contentW, cardH);
     layout.menuRows[i] = card;
 
-    if (sel) {
-      target.fill(card, kBlack, 8);
-    } else {
-      target.fill(card, kWhite, 8);
-      target.stroke(card, kBlack, 2, 8);
-    }
+    target.fill(card, sel ? kBlack : kWhite, 0);
+    target.stroke(card, kBlack, 3, 0);
 
     const fui::Color fg = sel ? fui::Color::White : fui::Color::Black;
-    drawLeftText(target, fui::makeRect(static_cast<int16_t>(card.x + 18), static_cast<int16_t>(card.y + 12),
-                                       static_cast<int16_t>(card.width - 36), 30),
+    drawLeftText(target, fui::makeRect(static_cast<int16_t>(card.x + 14), static_cast<int16_t>(card.y + 10),
+                                       static_cast<int16_t>(card.width - 64), 28),
                  cfg.name, toybox::kUiFont, fg);
+    const char* const menuSummaries[3] = {
+        "6 Vite · 2 Bit · Voc. $1 · +2 Lett.",
+        "5 Vite · 0 Bit · Voc. $2",
+        "4 Vite · 0 Bit · Voc. $2 · Cat. nasc.",
+    };
+    drawLeftText(target, fui::makeRect(static_cast<int16_t>(card.x + 14), static_cast<int16_t>(card.y + 42),
+                                       static_cast<int16_t>(card.width - 52), 24),
+                 menuSummaries[i], toybox::kTileFont, fg);
+
+    // Indicatore radio quadrato 1-bit (identico al Sudoku)
+    const int16_t rx = static_cast<int16_t>(card.x + card.width - 36);
+    const int16_t ry = static_cast<int16_t>(card.y + (card.height - 20) / 2);
+    const fui::Rect radio = fui::makeRect(rx, ry, 20, 20);
+    target.stroke(radio, sel ? kWhite : kBlack, 2, 0);
     if (sel) {
-      drawRightText(target, fui::makeRect(static_cast<int16_t>(card.x + 18), static_cast<int16_t>(card.y + 12),
-                                          static_cast<int16_t>(card.width - 36), 30),
-                    "ATTIVA", toybox::kTileFont, fg);
+      target.fill(fui::makeRect(static_cast<int16_t>(rx + 5), static_cast<int16_t>(ry + 5), 10, 10), kWhite, 0);
     }
-    drawLeftText(target, fui::makeRect(static_cast<int16_t>(card.x + 18), static_cast<int16_t>(card.y + 48),
-                                       static_cast<int16_t>(card.width - 36), 30),
-                 cfg.summary, toybox::kTileFont, fg);
 
     if (focused && !sel) {
       drawCursorRing(target, card, false);
@@ -520,38 +546,41 @@ ScreenLayout buildMenu(toybox::Screen& screen, const Game& game) {
     frame.hit(card, ActionMenuDifficulty, i);
   }
 
-  // Record Top 10 button (Sudoku-style)
+  // Linea divisoria Toybox + card RECORD TOP 10 squadrata
   const auto& st = game.stats();
-  const int16_t recTop = static_cast<int16_t>(cardsTop + 3 * (cardH + cardGap) + 12);
-  const int16_t recH = 98;
+  const int16_t ruleY = static_cast<int16_t>(cardsTop + 3 * (cardH + cardGap) + 6);
+  target.fill(fui::makeRect(contentX, ruleY, contentW, 3), kBlack, 0);
+
+  const int16_t recTop = static_cast<int16_t>(ruleY + 14);
+  const int16_t recH = 92;
   const fui::Rect recRect = fui::makeRect(contentX, recTop, contentW, recH);
   layout.menuRecordsRect = recRect;
   const bool recFocused = (game.menuFocus() == 3);
-  target.fill(recRect, recFocused ? kBlack : kWhite, 8);
-  target.stroke(recRect, kBlack, recFocused ? 3 : 2, 8);
+  target.fill(recRect, recFocused ? kBlack : kWhite, 0);
+  target.stroke(recRect, kBlack, 3, 0);
   const fui::Color recFg = recFocused ? fui::Color::White : fui::Color::Black;
-  drawLeftText(target, fui::makeRect(static_cast<int16_t>(recRect.x + 18), static_cast<int16_t>(recRect.y + 12),
-                                     static_cast<int16_t>(recRect.width - 120), 30),
+  drawLeftText(target, fui::makeRect(static_cast<int16_t>(recRect.x + 14), static_cast<int16_t>(recRect.y + 12),
+                                     static_cast<int16_t>(recRect.width - 110), 28),
                "RECORD TOP 10", toybox::kUiFont, recFg);
-  drawRightText(target, fui::makeRect(static_cast<int16_t>(recRect.x + 18), static_cast<int16_t>(recRect.y + 12),
-                                      static_cast<int16_t>(recRect.width - 36), 30),
+  drawRightText(target, fui::makeRect(static_cast<int16_t>(recRect.x + 14), static_cast<int16_t>(recRect.y + 12),
+                                      static_cast<int16_t>(recRect.width - 28), 28),
                 "APRI >", toybox::kTileFont, recFg);
 
   char statsBuf[72];
   std::snprintf(statsBuf, sizeof(statsBuf), "PARTITE: %lu  |  VINTE: %lu  |  SERIE: %lu",
                 static_cast<unsigned long>(st.played), static_cast<unsigned long>(st.won),
                 static_cast<unsigned long>(st.bestStreak));
-  drawLeftText(target, fui::makeRect(static_cast<int16_t>(recRect.x + 18), static_cast<int16_t>(recRect.y + 52),
-                                     static_cast<int16_t>(recRect.width - 36), 28),
+  drawLeftText(target, fui::makeRect(static_cast<int16_t>(recRect.x + 14), static_cast<int16_t>(recRect.y + 48),
+                                     static_cast<int16_t>(recRect.width - 28), 26),
                statsBuf, toybox::kTileFont, recFg);
   frame.hit(recRect, ActionOpenRecords, 0);
 
-  // [GIOCA] CTA button
-  const int16_t playH = 60;
-  const int16_t playY = static_cast<int16_t>(area.y + area.height - playH - 36);
+  // [GIOCA] CTA squadrato (sopra fascia swipe Home)
+  const int16_t playH = 58;
+  const int16_t playY = static_cast<int16_t>(area.y + area.height - playH - 28);
   const fui::Rect playBtn = fui::makeRect(contentX, playY, contentW, playH);
   layout.menuPlayRect = playBtn;
-  target.fill(playBtn, kBlack, 8);
+  target.fill(playBtn, kBlack, 0);
   drawCenteredText(target, playBtn, "GIOCA", toybox::kDisplayFont, fui::Color::White);
   if (game.menuFocus() == 4) {
     drawCursorRing(target, playBtn, true);
@@ -567,8 +596,8 @@ ScreenLayout buildRecords(toybox::Screen& screen, const Game& game) {
   auto& target = frame.target();
   const fui::Rect area = screen.frame().safeRect();
 
-  // Header band with close [X]
-  const int16_t bandH = 66;
+  // Header band nero 60px con [X] quadrato (identico a Sudoku)
+  const int16_t bandH = 60;
   const fui::Rect band = fui::makeRect(area.x, area.y, area.width, bandH);
   target.fill(band, kBlack);
   drawLeftText(target, fui::makeRect(static_cast<int16_t>(band.x + 16), band.y,
@@ -576,9 +605,9 @@ ScreenLayout buildRecords(toybox::Screen& screen, const Game& game) {
                "RECORD TOP 10", toybox::kDisplayFont, fui::Color::White);
 
   const fui::Rect closeRect = fui::makeRect(static_cast<int16_t>(band.x + band.width - 56),
-                                            static_cast<int16_t>(band.y + 13), 42, 40);
+                                            static_cast<int16_t>(band.y + 10), 44, 40);
   layout.recordsCloseRect = closeRect;
-  target.stroke(closeRect, kWhite, 2, 5);
+  target.stroke(closeRect, kWhite, 1, 0);
   drawCenteredText(target, closeRect, "X", toybox::kUiFont, fui::Color::White);
   frame.hit(closeRect, ActionRecordsClose, 0);
 
@@ -586,11 +615,11 @@ ScreenLayout buildRecords(toybox::Screen& screen, const Game& game) {
   const int16_t contentX = static_cast<int16_t>(area.x + margin);
   const int16_t contentW = static_cast<int16_t>(area.width - 2 * margin);
 
-  // 3 category tabs (RELAX | STANDARD | SHANNON)
+  // 3 tab squadrati (RELAX | STANDARD | SHANNON)
   const int16_t tabGap = 8;
   const int16_t tabW = static_cast<int16_t>((contentW - 2 * tabGap) / 3);
-  const int16_t tabY = static_cast<int16_t>(band.y + bandH + 14);
-  const int16_t tabH = 44;
+  const int16_t tabY = static_cast<int16_t>(band.y + bandH + 12);
+  const int16_t tabH = 42;
   const char* const tabNames[3] = {"RELAX", "STANDARD", "SHANNON"};
   const int activeTab = game.recordsTab();
 
@@ -598,49 +627,41 @@ ScreenLayout buildRecords(toybox::Screen& screen, const Game& game) {
     const fui::Rect tab = fui::makeRect(static_cast<int16_t>(contentX + i * (tabW + tabGap)), tabY, tabW, tabH);
     layout.recordsTabs[i] = tab;
     const bool active = (i == activeTab);
-    if (active) {
-      target.fill(tab, kBlack, 6);
-    } else {
-      target.fill(tab, kWhite, 6);
-      target.stroke(tab, kBlack, 2, 6);
-    }
+    target.fill(tab, active ? kBlack : kWhite, 0);
+    target.stroke(tab, kBlack, 3, 0);
     drawCenteredText(target, tab, tabNames[i], toybox::kTileFont, active ? fui::Color::White : fui::Color::Black);
     frame.hit(tab, ActionRecordsTab, i);
   }
 
-  // Table header
-  const int16_t tableY = static_cast<int16_t>(tabY + tabH + 16);
-  const fui::Rect headerRow = fui::makeRect(contentX, tableY, contentW, 34);
-  target.fill(headerRow, kLightGray, 4);
-  target.stroke(headerRow, kBlack, 1, 4);
-  drawCenteredText(target, fui::makeRect(contentX, tableY, 48, 34), "#", toybox::kTileFont, fui::Color::Black);
-  drawCenteredText(target, fui::makeRect(static_cast<int16_t>(contentX + 48), tableY, 118, 34), "SCOP.",
-                   toybox::kTileFont, fui::Color::Black);
-  drawCenteredText(target, fui::makeRect(static_cast<int16_t>(contentX + 166), tableY, 102, 34), "MOSSE",
-                   toybox::kTileFont, fui::Color::Black);
-  drawCenteredText(target, fui::makeRect(static_cast<int16_t>(contentX + 268), tableY, 90, 34), "VITE",
-                   toybox::kTileFont, fui::Color::Black);
-  drawCenteredText(target, fui::makeRect(static_cast<int16_t>(contentX + 358), tableY, 90, 34), "BIT",
-                   toybox::kTileFont, fui::Color::Black);
+  // Tabella unificata squadrata con header nero e righe da 1px (identica a Sudoku Top 10)
+  const int16_t tableY = static_cast<int16_t>(tabY + tabH + 12);
+  const int16_t hdrH = 30;
+  const int16_t rowH = 54;
+  const int16_t boxH = static_cast<int16_t>(hdrH + crittofrase::kMaxRecords * rowH);
+  const fui::Rect headerRow = fui::makeRect(contentX, tableY, contentW, hdrH);
+  target.fill(headerRow, kBlack, 0);
+  drawCenteredText(target, fui::makeRect(contentX, tableY, 48, hdrH), "#", toybox::kTileFont, fui::Color::White);
+  drawCenteredText(target, fui::makeRect(static_cast<int16_t>(contentX + 48), tableY, 118, hdrH), "SCOP.",
+                   toybox::kTileFont, fui::Color::White);
+  drawCenteredText(target, fui::makeRect(static_cast<int16_t>(contentX + 166), tableY, 102, hdrH), "MOSSE",
+                   toybox::kTileFont, fui::Color::White);
+  drawCenteredText(target, fui::makeRect(static_cast<int16_t>(contentX + 268), tableY, 90, hdrH), "VITE",
+                   toybox::kTileFont, fui::Color::White);
+  drawCenteredText(target, fui::makeRect(static_cast<int16_t>(contentX + 358), tableY, 90, hdrH), "BIT",
+                   toybox::kTileFont, fui::Color::White);
 
-  // 10 rows
   const auto& st = game.stats();
   const int count = (activeTab >= 0 && activeTab < crittofrase::kDifficultyCount) ? st.recordCount[activeTab] : 0;
-  const int16_t rowH = 48;
-  const int16_t rowGap = 6;
-  const int16_t rowsTop = static_cast<int16_t>(tableY + 42);
+  const int16_t rowsTop = static_cast<int16_t>(tableY + hdrH);
 
   for (int i = 0; i < crittofrase::kMaxRecords; ++i) {
-    const int16_t ry = static_cast<int16_t>(rowsTop + i * (rowH + rowGap));
-    const fui::Rect row = fui::makeRect(contentX, ry, contentW, rowH);
+    const int16_t ry = static_cast<int16_t>(rowsTop + i * rowH);
     const bool has = i < count;
-    target.fill(row, (i == 0 && has) ? kBlack : kWhite, 4);
-    target.stroke(row, kBlack, (i == 0 && has) ? 2 : 1, 4);
-    const fui::Color fg = (i == 0 && has) ? fui::Color::White : fui::Color::Black;
+    if (i > 0) target.fill(fui::makeRect(contentX, ry, contentW, 1), kBlack, 0);
 
     char rankBuf[8];
-    std::snprintf(rankBuf, sizeof(rankBuf), "%d", i + 1);
-    drawCenteredText(target, fui::makeRect(contentX, ry, 48, rowH), rankBuf, toybox::kUiFont, fg);
+    std::snprintf(rankBuf, sizeof(rankBuf), "#%d", i + 1);
+    drawCenteredText(target, fui::makeRect(contentX, ry, 48, rowH), rankBuf, toybox::kUiFont, fui::Color::Black);
 
     if (has) {
       const auto& r = st.records[activeTab][i];
@@ -650,29 +671,25 @@ ScreenLayout buildRecords(toybox::Screen& screen, const Game& game) {
       std::snprintf(bLiv, sizeof(bLiv), "%u", static_cast<unsigned>(r.livesLeft));
       std::snprintf(bBit, sizeof(bBit), "%u", static_cast<unsigned>(r.bitsLeft));
       drawCenteredText(target, fui::makeRect(static_cast<int16_t>(contentX + 48), ry, 118, rowH), bPct,
-                       toybox::kUiFont, fg);
+                       toybox::kUiFont, fui::Color::Black);
       drawCenteredText(target, fui::makeRect(static_cast<int16_t>(contentX + 166), ry, 102, rowH), bMov,
-                       toybox::kUiFont, fg);
+                       toybox::kUiFont, fui::Color::Black);
       drawCenteredText(target, fui::makeRect(static_cast<int16_t>(contentX + 268), ry, 90, rowH), bLiv,
-                       toybox::kUiFont, fg);
+                       toybox::kUiFont, fui::Color::Black);
       drawCenteredText(target, fui::makeRect(static_cast<int16_t>(contentX + 358), ry, 90, rowH), bBit,
-                       toybox::kUiFont, fg);
+                       toybox::kUiFont, fui::Color::Black);
     } else {
       drawCenteredText(target, fui::makeRect(static_cast<int16_t>(contentX + 48), ry, 118, rowH), "--",
-                       toybox::kTileFont, fg);
+                       toybox::kTileFont, fui::Color::Black);
       drawCenteredText(target, fui::makeRect(static_cast<int16_t>(contentX + 166), ry, 102, rowH), "--",
-                       toybox::kTileFont, fg);
+                       toybox::kTileFont, fui::Color::Black);
       drawCenteredText(target, fui::makeRect(static_cast<int16_t>(contentX + 268), ry, 90, rowH), "--",
-                       toybox::kTileFont, fg);
+                       toybox::kTileFont, fui::Color::Black);
       drawCenteredText(target, fui::makeRect(static_cast<int16_t>(contentX + 358), ry, 90, rowH), "--",
-                       toybox::kTileFont, fg);
+                       toybox::kTileFont, fui::Color::Black);
     }
   }
-
-  // Hint footer
-  const int16_t hintY = static_cast<int16_t>(area.y + area.height - 26);
-  drawCenteredText(target, fui::makeRect(contentX, hintY, contentW, 24), "SX/DX: CATEGORIA  |  BACK: MENU",
-                   toybox::kTileFont, fui::Color::Black);
+  target.stroke(fui::makeRect(contentX, tableY, contentW, boxH), kBlack, 3, 0);
 
   return layout;
 }
@@ -695,23 +712,24 @@ ScreenLayout buildGame(toybox::Screen& screen, const Game& game) {
   const int16_t stripH = 26;
   char leftInfo[48];
   if (game.phase() == Phase::AllIn) {
-    std::snprintf(leftInfo, sizeof(leftInfo), "ALL-IN | %d%% SCOPERTO", game.discoveredPercentBeforeAllIn());
+    std::snprintf(leftInfo, sizeof(leftInfo), "ALL-IN | %d%%", game.discoveredPercentBeforeAllIn());
   } else {
     std::snprintf(leftInfo, sizeof(leftInfo), "%s | %d%%", game.config().name, game.discoveredPercent());
   }
-  drawLeftText(target, fui::makeRect(contentX, stripY, static_cast<int16_t>(contentW / 2), stripH), leftInfo,
-               toybox::kTileFont, fui::Color::Black);
+  const int16_t leftW =
+      static_cast<int16_t>(contentW * ((game.phase() == Phase::AllIn) ? 38 : 44) / 100);
+  drawLeftText(target, fui::makeRect(contentX, stripY, leftW, stripH), leftInfo, toybox::kTileFont, fui::Color::Black);
   if (game.statusMessage() != nullptr) {
-    drawRightText(target, fui::makeRect(static_cast<int16_t>(contentX + contentW / 2), stripY,
-                                        static_cast<int16_t>(contentW / 2), stripH),
+    drawRightText(target, fui::makeRect(static_cast<int16_t>(contentX + leftW), stripY,
+                                        static_cast<int16_t>(contentW - leftW), stripH),
                   game.statusMessage(), toybox::kTileFont, fui::Color::Black);
   }
 
-  // Band 2: Board (Center)
+  // Band 2: Board (Center) — redistributed to use full vertical height (no key-hint footer)
   const int16_t boardY = static_cast<int16_t>(stripY + stripH + 8);
-  const int16_t kbH = 314;
-  const int16_t footerH = 24;
-  const int16_t boardH = static_cast<int16_t>(std::max<int>(200, area.height - (boardY - area.y) - kbH - footerH - 18));
+  const int16_t kbH = 334;
+  const int16_t bottomPad = 10;
+  const int16_t boardH = static_cast<int16_t>(std::max<int>(210, area.height - (boardY - area.y) - kbH - bottomPad - 10));
   const fui::Rect boardRect = fui::makeRect(contentX, boardY, contentW, boardH);
   drawPhraseBoard(frame, boardRect, game, layout);
 
@@ -719,12 +737,6 @@ ScreenLayout buildGame(toybox::Screen& screen, const Game& game) {
   const int16_t kbY = static_cast<int16_t>(boardY + boardH + 10);
   const fui::Rect kbArea = fui::makeRect(contentX, kbY, contentW, kbH);
   drawKeyboardBand(frame, kbArea, game, layout);
-
-  // Subtle control hint line
-  const int16_t hintY = static_cast<int16_t>(area.y + area.height - footerH - 2);
-  const char* hint = (game.phase() == Phase::AllIn) ? "BACK: ANNULLA ALL-IN" : "FRECCE: MUOVI | OK: SCEGLI | BACK: ESCI";
-  drawCenteredText(target, fui::makeRect(contentX, hintY, contentW, footerH), hint, toybox::kTileFont,
-                   fui::Color::Black);
 
   return layout;
 }
@@ -736,19 +748,20 @@ ScreenLayout buildEnd(toybox::Screen& screen, const Game& game) {
   const fui::Rect area = screen.frame().safeRect();
 
   const bool won = (game.phase() == Phase::Victory);
-  const int16_t bandH = 82;
+  const int16_t bandH = 60;
   const fui::Rect band = fui::makeRect(area.x, area.y, area.width, bandH);
   target.fill(band, kBlack);
-  drawCenteredText(target, band, won ? "VITTORIA!" : "GAME OVER", toybox::kDisplayFont, fui::Color::White);
+  drawLeftText(target, fui::makeRect(static_cast<int16_t>(area.x + 16), area.y, 340, bandH),
+               won ? "VITTORIA!" : "GAME OVER", toybox::kDisplayFont, fui::Color::White);
 
   const int16_t margin = 16;
   const int16_t contentX = static_cast<int16_t>(area.x + margin);
   const int16_t contentW = static_cast<int16_t>(area.width - 2 * margin);
 
-  // Complete phrase box
+  // Complete phrase box (square 4px frame)
   const fui::Rect phraseBox = fui::makeRect(contentX, static_cast<int16_t>(band.y + bandH + 20), contentW, 180);
-  target.fill(phraseBox, kWhite, 8);
-  target.stroke(phraseBox, kBlack, 2, 8);
+  target.fill(phraseBox, kWhite, 0);
+  target.stroke(phraseBox, kBlack, 4, 0);
 
   char catBuf[36];
   uppercaseAscii(game.phrase().category, catBuf, sizeof(catBuf));
@@ -779,11 +792,11 @@ ScreenLayout buildEnd(toybox::Screen& screen, const Game& game) {
                      lineBuf, toybox::kTileFont, fui::Color::Black);
   }
 
-  // Stats card
+  // Stats card (square 3px frame)
   const fui::Rect statsBox = fui::makeRect(contentX, static_cast<int16_t>(phraseBox.y + phraseBox.height + 18),
                                            contentW, 146);
-  target.fill(statsBox, kWhite, 8);
-  target.stroke(statsBox, kBlack, 2, 8);
+  target.fill(statsBox, kWhite, 0);
+  target.stroke(statsBox, kBlack, 3, 0);
 
   char line1[48];
   char line2[48];

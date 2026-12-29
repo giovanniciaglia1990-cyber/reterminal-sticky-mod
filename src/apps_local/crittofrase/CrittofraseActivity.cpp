@@ -334,16 +334,20 @@ void CrittofraseActivity::loop() {
   if (!mappedInput.wasScreenTapped(tapX, tapY)) return;
   if (!interactionsReady_) return;
 
-  fui::ActionEvent event{};
-  if (interactions_.route(tapX, tapY, event)) {
+  fui::InputSnapshot input{};
+  input.touchReleased = true;
+  input.touchX = static_cast<int16_t>(tapX);
+  input.touchY = static_cast<int16_t>(tapY);
+  const fui::ActionEvent event = interactions_.route(input);
+  if (event.action != 0) {
     routeAction(event, tapX, tapY);
   }
 }
 
 void CrittofraseActivity::render(RenderLock&&) {
   renderer.clearScreen();
-  // small slot carries kReadingBoldFontId so all accented Italian letters (À È É Ì Ò Ù) render crisp in 1-bit.
-  const toybox::Faces faces{toybox::kReadingBoldFontId, toybox::kUiFontId, toybox::kDisplayFontId};
+  // Fine 1-bit serif cuts (11pt regular / 14pt regular / 16pt bold): crisp, thin strokes, full Italian accents.
+  const toybox::Faces faces{toybox::kReadingSmallFontId, toybox::kReadingFontId, toybox::kReadingBoldFontId};
   fui::GfxRendererTarget target = toybox::makeTarget(renderer, faces);
   const fui::InputSnapshot noInput{};
   interactionsReady_ = false;

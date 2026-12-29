@@ -338,8 +338,12 @@ size_t Game::pickPhraseIndex(uint32_t seed, uint16_t sequentialHint) {
 void Game::startFromMenu(uint32_t seed) {
   const auto diff = static_cast<Difficulty>(menuSelection_);
   stats_.lastDifficulty = static_cast<uint8_t>(diff);
-  const size_t idx = stats_.nextPhraseIndex % kPhraseCount;
-  stats_.nextPhraseIndex = static_cast<uint16_t>((idx + 1) % kPhraseCount);
+  // Coprime stride (gcd(23, 120) == 1) alternates categories every game without repeating
+  // any phrase until all 120 have been played; first game starts from a random seed offset.
+  uint32_t s = seed;
+  const size_t idx =
+      (stats_.played == 0 && stats_.nextPhraseIndex == 0) ? (nextLcg(s) % kPhraseCount) : (stats_.nextPhraseIndex % kPhraseCount);
+  stats_.nextPhraseIndex = static_cast<uint16_t>((idx + 23) % kPhraseCount);
   startNewGame(diff, idx, seed);
 }
 
